@@ -1,0 +1,3 @@
+[submodule "ultratex/src"]
+	path = ultratex/src
+	url = https://github.com/pixelartistry/PixelArtistry-UltraTex.git

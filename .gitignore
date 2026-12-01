@@ -1,0 +1,27 @@
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local session notes
+.remember/
+
+# Local backups and scratch files
+*.bak
+*.bak-*
+*.log
+*.tmp
+backup/
+
+# Model weights and large binaries
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+*.gguf
+*.bin
+*.zip
+*.tar
+*.tar.gz
