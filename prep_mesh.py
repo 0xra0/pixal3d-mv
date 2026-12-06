@@ -796,6 +796,20 @@ def main(argv=None):
         mod.ratio = max(0, args.faces - 1) / len(obj.data.polygons)
         mod.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=mod.name)
+
+    # The final budget decimate runs after the last repair(), so sliver faces it
+    # creates are never cleaned (seen on a 4.1M -> 40k Hi3D decimation: 2 residual
+    # degenerate faces poisoned the UV pass and failed validation).
+    def _final_degenerates(bm):
+        s = diagonal(bm)
+        before = len(bm.faces)
+        bmesh.ops.dissolve_degenerate(bm, edges=list(bm.edges), dist=s * 1e-9)
+        zero = [f for f in bm.faces if f.calc_area() <= s * s * 1e-16]
+        if zero:
+            bmesh.ops.delete(bm, geom=zero, context="FACES")
+        return before - len(bm.faces)
+
+    stats["degenerate_faces"] += edit_mesh(obj, _final_degenerates)
     stats["duplicate_faces_removed"] += edit_mesh(obj, remove_duplicate_faces)
     stats["mesh_data_corrected_before_uv"] = obj.data.validate(verbose=True)
     if args.quad_faces:
