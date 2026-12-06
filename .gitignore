@@ -25,3 +25,13 @@ backup/
 *.zip
 *.tar
 *.tar.gz
+
+# Vendored RDNA2 stacks: sources are committed, build artifacts are rebuilt from them
+# (see dev/FLASH_ATTENTION_GFX1030.md). The torch wheel is a recovery download, not source.
+dev/wheels/
+dev/torch-rdna2/build/
+dev/torch-rdna2/python/torch_rdna2/_lib/
+dev/torch-rdna2/python/torch_rdna2/_C.abi3.so
+dev/flash-attention-rdna2/package/build/
+dev/flash-attention-rdna2/package/fable_attn/_C*.so
+dev/natten-rocm/natten_rocm.egg-info/
