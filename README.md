@@ -35,7 +35,7 @@ Every line should say `have`, `done` or `ok`. Don't use the int8 or w4a8 encoder
 ## Every session
 1. Start ComfyUI **with `--cache-none`**:
    `bash /mnt/ssd/work/pixal3d-mv/launch_comfy_qwen.sh`
-   (It sets real NAF by default (`TRELLIS2_REAL_NAF=1 TRELLIS2_NATTEN_IMPL=flex`; pass `TRELLIS2_REAL_NAF=0` for the old bilinear dummy), then runs your normal `launch_best_cpu_vae.sh` plus `--cache-none`; keep the flags there. Extra arguments pass through, e.g. `bash launch_comfy_qwen.sh --verbose`.)
+   (It sets real NAF by default (`TRELLIS2_REAL_NAF=1 TRELLIS2_NATTEN_IMPL=rocm` — the packaged natten-rocm drop-in, bitwise-identical to the old inline flex shim; pass `TRELLIS2_REAL_NAF=0` for the old bilinear dummy, or `TRELLIS2_NATTEN_IMPL=flex`/`shim` for the inline fallbacks), then runs your normal `launch_best_cpu_vae.sh` plus `--cache-none`; keep the flags there. Extra arguments pass through, e.g. `bash launch_comfy_qwen.sh --verbose`.)
 2. Then `$P pa.py check` - it prints one line per thing that can break (all 15 model files, the Pixal3D MultiView fix in the Trellis2-GGUF node, the UltraTex commit, whether the server answers). Exit code 1 means something is wrong. Run it any time a ComfyUI update or a reboot might have reset something.
 3. Close big RAM users first: browser tabs, the game and Blender. Otherwise earlyoom kills ComfyUI (exit 144, no error).
 

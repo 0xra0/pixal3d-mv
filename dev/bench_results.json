@@ -1,0 +1,110 @@
+[
+ {
+  "case": "B2 H24 S4096 D128 full float16",
+  "sdpa": {
+   "ms": 113.818,
+   "tflops": 3.62,
+   "max_err_vs_fp32": 6.1e-05
+  },
+  "fable_attn": {
+   "ms": 31.181,
+   "tflops": 13.22,
+   "max_err_vs_fp32": 7.5e-05
+  },
+  "torch_rdna2": {
+   "ms": 27.71,
+   "tflops": 14.88,
+   "max_err_vs_fp32": 6.8e-05
+  }
+ },
+ {
+  "case": "B2 H24 S4096 D128 causal float16",
+  "sdpa": {
+   "ms": 135.744,
+   "tflops": 1.52,
+   "max_err_vs_fp32": 0.000976
+  },
+  "fable_attn": {
+   "ms": 17.381,
+   "tflops": 11.86,
+   "max_err_vs_fp32": 0.00113
+  },
+  "torch_rdna2": {
+   "ms": 14.527,
+   "tflops": 14.19,
+   "max_err_vs_fp32": 0.00113
+  }
+ },
+ {
+  "case": "B1 H16 S8192 D128 full float16",
+  "sdpa": {
+   "ms": 168.152,
+   "tflops": 3.27,
+   "max_err_vs_fp32": 3.1e-05
+  },
+  "fable_attn": {
+   "ms": 44.502,
+   "tflops": 12.35,
+   "max_err_vs_fp32": 4.2e-05
+  },
+  "torch_rdna2": {
+   "ms": 37.44,
+   "tflops": 14.68,
+   "max_err_vs_fp32": 4.2e-05
+  }
+ },
+ {
+  "case": "B1 H16 S8192 D128 causal float16",
+  "sdpa": {
+   "ms": 199.19,
+   "tflops": 1.38,
+   "max_err_vs_fp32": 0.000904
+  },
+  "fable_attn": {
+   "ms": 22.65,
+   "tflops": 12.14,
+   "max_err_vs_fp32": 0.001252
+  },
+  "torch_rdna2": {
+   "ms": 18.829,
+   "tflops": 14.6,
+   "max_err_vs_fp32": 0.001252
+  }
+ },
+ {
+  "case": "B4 H10 S1024 D64 causal float16",
+  "sdpa": {
+   "ms": 5.96,
+   "tflops": 0.9,
+   "max_err_vs_fp32": 0.000972
+  },
+  "fable_attn": {
+   "ms": 1.028,
+   "tflops": 5.22,
+   "max_err_vs_fp32": 0.000972
+  },
+  "torch_rdna2": {
+   "ms": 0.699,
+   "tflops": 7.68,
+   "max_err_vs_fp32": 0.000972
+  }
+ },
+ {
+  "case": "B1 H24 S2048 D128 causal float16",
+  "sdpa": {
+   "ms": 23.739,
+   "tflops": 1.09,
+   "max_err_vs_fp32": 0.000959
+  },
+  "fable_attn": {
+   "ms": 2.398,
+   "tflops": 10.75,
+   "max_err_vs_fp32": 0.001202
+  },
+  "torch_rdna2": {
+   "ms": 1.898,
+   "tflops": 13.57,
+   "max_err_vs_fp32": 0.001202
+  }
+ }
+]
