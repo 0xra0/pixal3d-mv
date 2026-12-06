@@ -30,19 +30,28 @@ hardcoded 1024 — a `--resolution 512` run still remeshed at 1024 (the exact ha
 Fixed: `p["11"]["inputs"]["resolution"] = resolution` (chain already paired 512/512).
 
 ### 3. Sampler produced 100% NaN latents → empty Unpool → decode crash
-With fp16 weights the Hi3D DiT returned all-NaN latents (74368/74368). Switching weights
-to bf16 (`PA_HI3D_DTYPE=bf16`) did **not** fix it: NaN first appeared at transformer
-block 7 in `SparseCrossAttention` with x/context/q/k/v all NaN-free — i.e. born inside
-`dense_attention`'s softmax. Cause: ComfyUI selected **bf16 weights with fp16 manual
-cast** (fp16 GEMMs) → overflow → inf logits → softmax NaN → `Unpool` occupancy all-False
-→ empty sparse tensor → `cannot reshape tensor of 0 elements`.
+With the node pinned at `227d18f` and fp16 weights, the Hi3D DiT returned all-NaN
+latents (74368/74368). Switching weights to bf16 (`PA_HI3D_DTYPE=bf16`) did **not**
+fix it: NaN first appeared at transformer block 7 in `SparseCrossAttention` with
+x/context/q/k/v all NaN-free — i.e. born inside `dense_attention`'s softmax. Cause:
+ComfyUI selected **bf16 weights with fp16 manual cast** (fp16 GEMMs) → overflow →
+inf logits → softmax NaN → `Unpool` occupancy all-False → empty sparse tensor →
+`cannot reshape tensor of 0 elements`.
 
-Fix (`dev/patches/ComfyUI-Hi3D-rocm-gfx1030.patch`, applied to
-`custom_nodes/ComfyUI-Hi3D/hi3d/loader.py`): on HIP, if the inference dtype is not fp16
-but the manual cast is fp16, force **fp32 manual cast** (bf16 weights, fp32 per-op
-casts). `PA_HI3D_DTYPE=fp16|bf16|fp32` overrides. The VAE likewise prefers bf16 on HIP.
-The patch file also carries the `[Hi3D]` diagnostics prints added to `nodes_hi3d.py`
-(refine-stage mesh/voxelize counts, sampler/decode NaN checks) — useful, low noise.
+**Resolution:** upstream `Aero-Ex/ComfyUI-Hi3D` fixed the root cause in `d1ad696`
+("Avoid SageAttention FP8/fp16 NaNs in cross-attention and VAE, guard empty Unpool";
+`attn_precision=torch.float32` in SparseCrossAttention, fp32 attention in the VAE,
+clear error on empty Unpool). The node here is now updated to `d1ad696` and **stock
+fp16 sampling is NaN-free** (`nan 0`, range -6.15..5.86 at 512).
+
+On the old pin, a stopgap that also worked was forcing **fp32 manual cast** on HIP
+(bf16 weights, fp32 per-op casts) — kept as reference in git history of this file's
+patches; not needed anymore and `hi3d/loader.py` is stock again. `PA_HI3D_DTYPE=
+fp16|bf16|fp32` remains available via the loader patch if ever needed.
+
+Diagnostics prints added to `nodes_hi3d.py` (refine-stage mesh/voxelize counts,
+sampler/decode NaN checks) are kept — see
+`dev/patches/ComfyUI-Hi3D-rocm-gfx1030.patch`.
 
 Debug note: probes calling `.item()` inside the block loop can deadlock the server
 (CPU spin, GPU idle) under `comfy.model_prefetch.malloc_graph` — don't put sync probes
@@ -65,7 +74,10 @@ inside `SparseFlowTransformer.forward`'s block loop.
   `blender -b -P dev/render_glb_views.py -- <glb> <outdir> <tag>`.
 
 ## Not done yet
+- `pa.py hi3d_local` now backs up the previous result to `lantern_hi3d.glb.prev`
+  before overwriting (a rerun must not destroy the last refinement).
 - Visual QA of the renders (vision service was 403 during the session) — eyeball
   `dev/hi3d_cmp/` before trusting the refinement.
 - 1024 single-pass not benchmarked separately (chain skips its intermediate SaveGLB).
-- `pa.py check` Hi3D line, upstream PRs (remesh CPU default on ROCm; Hi3D dtype fix).
+- `pa.py check` Hi3D line; upstream PR for the ComfyUI core remesh fix is open
+  (Comfy-Org/ComfyUI#18256).

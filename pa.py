@@ -712,6 +712,8 @@ def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
     if not produced:
         sys.exit("Hi3D refinement produced no GLB")
     out = os.path.join(COMFY, "output", "3D", f"{name}_hi3d.glb")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")  # keep the last result (a rerun must not destroy it)
     if os.path.abspath(produced[-1]) != os.path.abspath(out):
         shutil.move(produced[-1], out)
     print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)
