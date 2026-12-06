@@ -9,7 +9,10 @@ import urllib.error
 import urllib.request
 
 # The server must have been started by launch_comfy_qwen.sh: real NAF, flex natten, fallbacks are errors.
-NAF_ENV = {"TRELLIS2_REAL_NAF": "1", "TRELLIS2_NATTEN_IMPL": "flex", "TRELLIS2_NAF_STRICT": "1"}
+NAF_ENV = {"TRELLIS2_REAL_NAF": "1",
+           # "rocm": the packaged natten-rocm drop-in (default); "flex": the inline _natten_flex.py.
+           # Bitwise-identical at pipeline shapes, so both count as strict real NAF.
+           "TRELLIS2_NATTEN_IMPL": ("rocm", "flex"), "TRELLIS2_NAF_STRICT": "1"}
 # Free memory a stage needs before it is submitted, GiB (RAM, VRAM). Measured peaks on the 32 GB / RX 6800 rig
 # are higher; these are the floors below which earlyoom or a HIP OOM ends the run. PA_MIN_RAM_GB overrides RAM.
 STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10)}
@@ -41,7 +44,12 @@ def naf_problems(env):
     """[] when the server runs real, strict NAF; otherwise one line per wrong variable. None: cannot tell."""
     if env is None:
         return None
-    return [f"{key}={env.get(key, '<unset>')} (needs {value})" for key, value in NAF_ENV.items() if env.get(key) != value]
+    problems = []
+    for key, value in NAF_ENV.items():
+        allowed = value if isinstance(value, tuple) else (value,)
+        if env.get(key) not in allowed:
+            problems.append(f"{key}={env.get(key, '<unset>')} (needs {' or '.join(allowed)})")
+    return problems
 
 
 def ram_available_gib():

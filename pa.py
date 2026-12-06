@@ -792,6 +792,38 @@ def check():
     print(("ok   " if "8137da5" in head else "CHECK  ") + "ComfyUI-UltraTex pinned at 8137da5, the commit PixelArtistry's "
           f"workflows target (got {head.strip() or 'no clone'})")
     bad += ["ultratex pin"] if "8137da5" not in head else []
+    # FlashAttention for gfx1030 (fable_attn HIP kernels + flash_attn compat name).
+    # The pipeline's ComfyUI runs with --use-flash-attention; this catches a broken env
+    # (missing libhipblaslt/aotriton after a ROCm upgrade, or the compat name uninstalled).
+    try:
+        probe = subprocess.run([PY, "-c",
+                                "import torch, flash_attn, importlib.metadata as md;"
+                                "from flash_attn import flash_attn_func;"
+                                "q = torch.randn(1, 64, 2, 64, device='cuda', dtype=torch.float16);"
+                                "o = flash_attn_func(q, q, q, causal=True); torch.cuda.synchronize();"
+                                "print(md.version('flash_attn'), 'ok' if o.numel() else 'EMPTY')"],
+                               capture_output=True, text=True, timeout=300,
+                               env=dict(os.environ, LD_PRELOAD="/usr/lib/libstdc++.so.6"))
+        ok = probe.returncode == 0 and "ok" in probe.stdout
+        detail = probe.stdout.strip() or (probe.stderr.strip().splitlines() or ["error"])[-1]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        ok, detail = False, f"probe failed: {e}"
+    print(("ok   " if ok else "CHECK  ") + "flash attention (gfx1030): " + detail)
+    bad += ["flash attention"] if not ok else []
+    # natten for the real NAF: the packaged natten-rocm drop-in is the default
+    # (TRELLIS2_NATTEN_IMPL=rocm); the inline _natten_flex/_natten_shim stay as fallbacks.
+    try:
+        probe = subprocess.run([PY, "-c",
+                                "import natten;"
+                                "assert natten.__version__ >= '0.21', natten.__version__;"
+                                "print(natten.__version__, natten._DEFAULT_BACKEND if hasattr(natten, '_DEFAULT_BACKEND') else 'patched')"],
+                               capture_output=True, text=True, timeout=120)
+        ok = probe.returncode == 0
+        detail = probe.stdout.strip() or (probe.stderr.strip().splitlines() or ["error"])[-1]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        ok, detail = False, f"probe failed: {e}"
+    print(("ok   " if ok else "CHECK  ") + "natten (rocm drop-in for real NAF): " + detail)
+    bad += ["natten"] if not ok else []
     try:
         urllib.request.urlopen(URL + "/system_stats", timeout=5)
         print("ok   ComfyUI server reachable at " + URL)
