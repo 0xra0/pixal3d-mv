@@ -1,0 +1,136 @@
+diff --git a/hi3d/loader.py b/hi3d/loader.py
+index a54eefe..9a48ced 100644
+--- a/hi3d/loader.py
++++ b/hi3d/loader.py
+@@ -1,5 +1,6 @@
+ import copy
+ import logging
++import os
+ 
+ import torch
+ 
+@@ -74,7 +75,9 @@ class Hi3DVAE(comfy.sd.VAE):
+         # ~80 surface voxels per token after three upsamples; ~600 values of features and extraction buffers per final voxel
+         self.memory_used_decode = lambda shape, dtype: shape[2] * 80 * 600 * comfy.model_management.dtype_size(dtype)
+         self.device = comfy.model_management.vae_device()
+-        self.vae_dtype = comfy.model_management.vae_dtype(self.device, [torch.float16, torch.float32])
++        # gfx1030: prefer bf16 over fp16 for the sparse VAE too (see load_checkpoint note)
++        _vae_dtypes = [torch.bfloat16, torch.float32] if torch.version.hip else [torch.float16, torch.float32]
++        self.vae_dtype = comfy.model_management.vae_dtype(self.device, _vae_dtypes)
+         self.first_stage_model.to(self.vae_dtype)
+         comfy.model_management.archive_model_dtypes(self.first_stage_model)
+         self.output_device = comfy.model_management.intermediate_device()
+@@ -107,10 +110,20 @@ def load_checkpoint(path):
+     parameters = comfy.utils.calculate_parameters(sd, prefix)
+     if config.quant_config is None:
+         dtype = comfy.model_management.unet_dtype(model_params=parameters, supported_dtypes=config.supported_inference_dtypes, weight_dtype=comfy.utils.weight_dtype(sd, prefix))
+-        manual_cast_dtype = comfy.model_management.unet_manual_cast(dtype, load_device, config.supported_inference_dtypes)
+     else:
+         dtype = comfy.model_management.unet_dtype(model_params=parameters, supported_dtypes=config.supported_inference_dtypes)
+-        manual_cast_dtype = comfy.model_management.unet_manual_cast(None, load_device, config.supported_inference_dtypes)
++    # gfx1030: fp16 Hi3D DiT produces all-NaN latents in the flow-matching sampler
++    # (fp16 overflow); Trellis2 runs bf16 fine on this GPU. PA_HI3D_DTYPE=fp16|bf16|fp32 overrides.
++    _env_dtype = os.environ.get("PA_HI3D_DTYPE")
++    if _env_dtype:
++        dtype = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[_env_dtype]
++    elif torch.version.hip and dtype == torch.float16:
++        dtype = torch.bfloat16
++    manual_cast_dtype = comfy.model_management.unet_manual_cast(dtype, load_device, config.supported_inference_dtypes)
++    if torch.version.hip and dtype != torch.float16 and manual_cast_dtype == torch.float16:
++        # gfx1030: fp16 manual-cast compute overflows to inf/NaN in the Hi3D DiT cross-attention
++        # (softmax over inf logits); keep bf16 weights but do the per-op casts in fp32.
++        manual_cast_dtype = torch.float32
+     config.set_inference_dtype(dtype, manual_cast_dtype, device=load_device)
+ 
+     model = config.get_model(sd, prefix, device=comfy.model_management.unet_inital_load_device(parameters, dtype))
+diff --git a/hi3d/model.py b/hi3d/model.py
+index 2d58bfc..a4b0bf1 100644
+--- a/hi3d/model.py
++++ b/hi3d/model.py
+@@ -1,6 +1,7 @@
+ # Hi3D v1.0 (SPARC3D) sparse flow transformer, adapted from Microsoft TRELLIS (MIT) and SPARC3D.
+ 
+ import math
++import os
+ 
+ import torch
+ import torch.nn as nn
+@@ -156,8 +157,10 @@ class ModulatedSparseTransformerCrossBlock(nn.Module):
+         shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (comfy.ops.cast_to_input(self.modulation, mod) + mod).chunk(6, dim=1)
+         h = self.self_attn(modulated_norm(x, layout, scale_msa, shift_msa), freqs, layout, transformer_options)
+         gated_add_(x, h, gate_msa, layout)
+-        x.add_(self.cross_attn(self.norm2(x), context, layout, transformer_options))
+-        gated_add_(x, self.mlp(modulated_norm(x, layout, scale_mlp, shift_mlp)), gate_mlp, layout)
++        xc = self.cross_attn(self.norm2(x), context, layout, transformer_options)
++        x.add_(xc)
++        hm = self.mlp(modulated_norm(x, layout, scale_mlp, shift_mlp))
++        gated_add_(x, hm, gate_mlp, layout)
+ 
+ 
+ class SparseFlowTransformer(nn.Module):
+diff --git a/nodes_hi3d.py b/nodes_hi3d.py
+index 4226f6e..ed4509c 100644
+--- a/nodes_hi3d.py
++++ b/nodes_hi3d.py
+@@ -11,7 +11,28 @@ import comfy.utils
+ import folder_paths
+ import latent_preview
+ from comfy_api.latest import ComfyExtension, IO, Types
+-from comfy_extras.mesh3d.postprocess.qem_decimate import _connected_labels
++def _connected_labels(edges, face_count):
++    """Local ROCm-compat shim for this rig: this ComfyUI fork's qem_decimate.py names the
++    connected-component helper _drop_small_components(verts, faces, min_faces) with a different
++    signature, so the face-level labeling the small-component filter needs is implemented here
++    (label propagation over shared-edge pairs, path-compressed exactly like the fork's own
++    vertex-level version). Upstream 2kiss-style patch note: drop this once the fork carries
++    upstream ComfyUI's _connected_labels."""
++    labels = torch.arange(face_count, device=edges.device, dtype=torch.int64)
++    if edges.numel() == 0:
++        return labels
++    a, b = edges[:, 0], edges[:, 1]
++    while True:
++        m = torch.minimum(labels[a], labels[b])
++        new = labels.clone()
++        new.scatter_reduce_(0, a, m, reduce="amin", include_self=True)
++        new.scatter_reduce_(0, b, m, reduce="amin", include_self=True)
++        new = new[new]
++        if torch.equal(new, labels):
++            break
++        labels = new
++    return labels
++
+ from comfy_extras.nodes_save_3d import get_mesh_batch_item, pack_variable_mesh_batch
+ from .hi3d.loader import load_checkpoint
+ from .hi3d.voxelize import adaptive_voxelize
+@@ -103,8 +124,12 @@ class Hi3DRefineStage(IO.ComfyNode):
+         coords, bounds = [], []
+         for i in range(mesh.vertices.shape[0]):
+             vertices, faces = get_mesh_batch_item(mesh, i)[:2]
++            print(f"[Hi3D] refine res={resolution} item {i}: mesh {tuple(vertices.shape)}/{tuple(faces.shape)} "
++                  f"dtype {vertices.dtype}/{faces.dtype} dev {vertices.device}, "
++                  f"bounds {vertices.min(dim=0).values.tolist()} .. {vertices.max(dim=0).values.tolist()}", flush=True)
+             vertices = vertices.to(device, torch.float32)
+             c = adaptive_voxelize(vertices, faces.to(device), structure, budget).cpu()
++            print(f"[Hi3D] refine res={resolution} item {i}: voxelize -> {c.shape[0]} coords", flush=True)
+             coords.append(torch.cat((torch.full_like(c[:, :1], i), c), dim=1))
+             bounds.append(torch.stack((vertices.min(dim=0).values, vertices.max(dim=0).values)).cpu())
+         counts = [c.shape[0] for c in coords]
+@@ -182,6 +207,9 @@ class Hi3DSampler(IO.ComfyNode):
+                                 disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED, seed=seed)
+         out = latent.copy()
+         out["samples"] = samples.to(comfy.model_management.intermediate_device())
++        _s = out["samples"].float()
++        print(f"[Hi3D] sampler out: shape {tuple(_s.shape)} nan {int(torch.isnan(_s).sum())} "
++              f"min {_s.min().item():.4f} max {_s.max().item():.4f}", flush=True)
+         return IO.NodeOutput(out)
+ 
+ 
+@@ -225,6 +253,8 @@ class VAEDecodeHi3D(IO.ComfyNode):
+     @classmethod
+     def execute(cls, samples, vae) -> IO.NodeOutput:
+         latent = samples["samples"]
++        _l = latent.float()
++        print(f"[Hi3D] decode in: shape {tuple(_l.shape)} nan {int(torch.isnan(_l).sum())}", flush=True)
+         vae.prepare_decode(latent.shape)
+         decoder = vae.first_stage_model
+         coords = samples["coords"]

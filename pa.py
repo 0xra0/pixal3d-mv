@@ -581,7 +581,7 @@ def newest_mesh(name):
 
 
 def hi3d_arguments(rest):
-    """hi3d CLI: [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]."""
+    """hi3d CLI: [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline] [--local] [--chain]."""
     rest, flags, i = list(rest), {}, 0
     while i < len(rest):
         item = rest[i]
@@ -594,7 +594,7 @@ def hi3d_arguments(rest):
                 sys.exit(f"{item} needs a number after it")
             flags[item[2:]] = rest[i + 1]
             del rest[i:i + 2]
-        elif item in ("--cpu-offload", "--offline"):
+        elif item in ("--cpu-offload", "--offline", "--local", "--chain"):
             flags[item[2:]] = True
             del rest[i]
         else:
@@ -602,7 +602,7 @@ def hi3d_arguments(rest):
     glbs = [x for x in rest if x.lower().endswith(".glb")]
     other = [x for x in rest if not x.lower().endswith(".glb")]
     if len(glbs) > 1 or len(other) > 1 or any(not x.isdigit() for x in other):
-        sys.exit("hi3d takes [mesh.glb] [seed] --resolution 512|1024|1536 --steps N --cpu-offload --offline")
+        sys.exit("hi3d takes [mesh.glb] [seed] --resolution 512|1024|1536 --steps N --cpu-offload --offline --local --chain")
     try:
         resolution, steps = int(flags.get("resolution", 1024)), int(flags.get("steps", 25))
     except ValueError:
@@ -612,13 +612,19 @@ def hi3d_arguments(rest):
     if steps < 1:
         sys.exit("--steps needs a positive whole number")
     return dict(glb=glbs[0] if glbs else None, seed=int(other[0]) if other else 0, resolution=resolution, steps=steps,
-                cpu_offload=bool(flags.get("cpu-offload")), offline=bool(flags.get("offline")))
+                cpu_offload=bool(flags.get("cpu-offload")), offline=bool(flags.get("offline")),
+                local=bool(flags.get("local")), chain=bool(flags.get("chain")))
 
 
-def hi3d(name, glb=None, resolution=1024, steps=25, seed=0, cpu_offload=False, offline=False):
-    """Hi3D v1.0 refinement in its own CUDA env: coarse GLB + front view -> output/3D/<name>_hi3d.glb (no textures).
-    Hi3D hands its mesh back centred, with a radius of one; the runner undoes that, so the GLB keeps the coarse mesh's
-    size and place."""
+def hi3d(name, glb=None, resolution=1024, steps=25, seed=0, cpu_offload=False, offline=False, local=False, chain=False):
+    """Hi3D v1.0 refinement: coarse GLB + front view -> output/3D/<name>_hi3d.glb (no textures).
+
+    Default engine: the official sparc3d pipeline in its own CUDA env (setup_hi3d.sh; NVIDIA-only).
+    --local: the ComfyUI-Hi3D nodes on this box's ROCm ComfyUI server (Aero-Ex ComfyUI-Hi3D,
+    hi3d_v1.safetensors) - pure-PyTorch sparse decoder over comfy.ldm.trellis2, no spconv needed,
+    so it runs on the RX 6800. --chain (local only) runs the release chain 512 -> 1024 -> 1536."""
+    if local:
+        return hi3d_local(name, glb, resolution, steps, seed, chain)
     if not os.path.isfile(HI3D_PYTHON):
         sys.exit(f"no Hi3D env python at {HI3D_PYTHON} - run setup_hi3d.sh (README: Hi3D refinement)")
     glb = glb or newest_mesh(name)
@@ -662,6 +668,52 @@ def hi3d(name, glb=None, resolution=1024, steps=25, seed=0, cpu_offload=False, o
         sys.exit(f"Hi3D refinement failed. See {log}\n" + detail)
     print(f"  {report.get('coarse_faces')} -> {report.get('faces')} faces in {report.get('seconds')}s "
           f"on {report.get('cuda_device')}")
+    print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)
+    return out
+
+
+def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
+    """Hi3D v1.0 refinement on this box: the ComfyUI-Hi3D nodes through the ROCm ComfyUI server.
+    Coarse GLB + front view -> output/3D/<name>_hi3d.glb (geometry only, coarse mesh's frame kept:
+    VAEDecodeHi3D fits the decode back into the voxelized mesh's bounds)."""
+    glb = glb or newest_mesh(name)
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    ref = os.path.join(COMFY, "input", f"{name}_views", "front.png")
+    if not os.path.isfile(ref):
+        sys.exit(f"no reference view {ref} - run sheet+split (or views) first")
+    ckpt = os.environ.get("PA_HI3D_CKPT", "hi3d_v1.safetensors")
+    if not os.path.isfile(os.path.join(COMFY, "models", "checkpoints", ckpt)):
+        sys.exit(f"no Hi3D weights models/checkpoints/{ckpt} - get them from HF Aero-Ex/ComfyUI-Hi3D "
+                 "(hi3d_v1.safetensors fp16 7.7 GB or hi3d_v1_int8.safetensors 4.3 GB)")
+    glb_in = f"pa_{name}_coarse.glb"
+    ref_in = f"pa_{name}_hi3d_ref.png"
+    shutil.copy(glb, os.path.join(COMFY, "input", "3d", glb_in))
+    shutil.copy(ref, os.path.join(COMFY, "input", ref_in))
+    p = wf("hi3d_chain.json" if chain else "hi3d_refine.json")
+    p["1"]["inputs"]["ckpt_name"] = ckpt
+    p["4"]["inputs"]["image"] = ref_in
+    p["9"]["inputs"]["model_file"] = f"3d/{glb_in}"
+    p["13"]["inputs"]["seed"] = new_seed(seed)
+    p["13"]["inputs"]["steps"] = steps
+    if chain:
+        for node in ("21", "24"):
+            p[node]["inputs"]["seed"] = seed
+            p[node]["inputs"]["steps"] = steps
+        p["26"]["inputs"]["filename_prefix"] = f"3d/hi3d_{name}"
+    else:
+        p["11"]["inputs"]["resolution"] = resolution  # remesh res must match refine res (1024 remesh wedged the gfx ring)
+        p["12"]["inputs"]["resolution"] = str(resolution)
+        p["15"]["inputs"]["filename_prefix"] = f"3d/hi3d_{name}"
+    print("  mesh:", glb, "->", ("Hi3D chain 512->1024->1536" if chain else f"Hi3D refine {resolution}"),
+          f", {steps} steps/pass, seed {p['13']['inputs']['seed']}")
+    files = run(p, "hi3d")
+    produced = [f for f in files if f.endswith(".glb")]
+    if not produced:
+        sys.exit("Hi3D refinement produced no GLB")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_hi3d.glb")
+    if os.path.abspath(produced[-1]) != os.path.abspath(out):
+        shutil.move(produced[-1], out)
     print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)
     return out
 

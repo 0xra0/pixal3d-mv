@@ -1,0 +1,206 @@
+{
+  "1": {
+    "class_type": "Hi3DCheckpointLoader",
+    "inputs": {
+      "ckpt_name": "hi3d_v1.safetensors"
+    }
+  },
+  "2": {
+    "class_type": "CLIPVisionLoader",
+    "inputs": {
+      "clip_name": "dinov2-large.safetensors"
+    }
+  },
+  "3": {
+    "class_type": "CLIPVisionLoader",
+    "inputs": {
+      "clip_name": "clip-vit-large-patch14.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "pa_lantern_front.png"
+    }
+  },
+  "5": {
+    "class_type": "LoadBackgroundRemovalModel",
+    "inputs": {
+      "bg_removal_name": "birefnet.safetensors"
+    }
+  },
+  "6": {
+    "class_type": "RemoveBackground",
+    "inputs": {
+      "bg_removal_model": [
+        "5",
+        0
+      ],
+      "image": [
+        "4",
+        0
+      ]
+    }
+  },
+  "7": {
+    "class_type": "ImageCropToMask",
+    "inputs": {
+      "images": [
+        "4",
+        0
+      ],
+      "masks": [
+        "6",
+        0
+      ],
+      "width": 1024,
+      "height": 1024,
+      "pad_factor": 1.2,
+      "grow_mask": 0,
+      "background": "#ffffff"
+    }
+  },
+  "8": {
+    "class_type": "Hi3DConditioning",
+    "inputs": {
+      "dino_vision": [
+        "2",
+        0
+      ],
+      "clip_vision": [
+        "3",
+        0
+      ],
+      "image": [
+        "7",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "Load3D",
+    "inputs": {
+      "model_file": "3d/pa_lantern_coarse.glb",
+      "image": {
+        "image": "blank64.png",
+        "mask": "blank64.png",
+        "normal": "blank64.png",
+        "camera_info": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "target": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "up": [
+            0,
+            1,
+            0
+          ]
+        },
+        "recording": "",
+        "model_3d_info": []
+      },
+      "width": 1024,
+      "height": 1024
+    }
+  },
+  "10": {
+    "class_type": "Get3DComponents",
+    "inputs": {
+      "model_3d": [
+        "9",
+        6
+      ]
+    }
+  },
+  "11": {
+    "class_type": "RemeshMesh",
+    "inputs": {
+      "mesh": [
+        "10",
+        0
+      ],
+      "resolution": 1024,
+      "sign_mode": "udf",
+      "sign_mode.qef": false,
+      "sign_mode.drop_inverted_components": true,
+      "sign_mode.drop_enclosed_components": true,
+      "band": 1.0,
+      "project_back": 0.0,
+      "fix_poles": false,
+      "smooth_iters": 2,
+      "drop_small_components": 0.01,
+      "precluster_max_verts": 20000000
+    }
+  },
+  "12": {
+    "class_type": "Hi3DRefineStage",
+    "inputs": {
+      "positive": [
+        "8",
+        0
+      ],
+      "negative": [
+        "8",
+        1
+      ],
+      "mesh": [
+        "11",
+        0
+      ],
+      "resolution": "1024"
+    }
+  },
+  "13": {
+    "class_type": "Hi3DSampler",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "positive": [
+        "12",
+        0
+      ],
+      "negative": [
+        "12",
+        1
+      ],
+      "latent": [
+        "12",
+        2
+      ],
+      "seed": 0,
+      "steps": 25
+    }
+  },
+  "14": {
+    "class_type": "VAEDecodeHi3D",
+    "inputs": {
+      "samples": [
+        "13",
+        0
+      ],
+      "vae": [
+        "1",
+        1
+      ]
+    }
+  },
+  "15": {
+    "class_type": "SaveGLB",
+    "inputs": {
+      "mesh": [
+        "14",
+        0
+      ],
+      "filename_prefix": "3d/hi3d"
+    }
+  }
+}
