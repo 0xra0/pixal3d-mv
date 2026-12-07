@@ -35,3 +35,12 @@ dev/torch-rdna2/python/torch_rdna2/_C.abi3.so
 dev/flash-attention-rdna2/package/build/
 dev/flash-attention-rdna2/package/fable_attn/_C*.so
 dev/natten-rocm/natten_rocm.egg-info/
+
+# local clones of upstream repos (mirror only)
+dev/d3dv3/ComfyUI-Direct3D-V3/
+dev/d3dv3/ComfyUI-VecShape/
+dev/d3dv3/Direct3D-V3/
+dev/d3dv3/Direct3D-V3_Comfyui_Nodes/
+dev/d3dv3/VecShape/
+dev/d3dv3/VecShape-Comfyui-nodes/
+dev/d3dv3/__pycache__/

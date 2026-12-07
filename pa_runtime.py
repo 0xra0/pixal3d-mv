@@ -15,7 +15,10 @@ NAF_ENV = {"TRELLIS2_REAL_NAF": "1",
            "TRELLIS2_NATTEN_IMPL": ("rocm", "flex"), "TRELLIS2_NAF_STRICT": "1"}
 # Free memory a stage needs before it is submitted, GiB (RAM, VRAM). Measured peaks on the 32 GB / RX 6800 rig
 # are higher; these are the floors below which earlyoom or a HIP OOM ends the run. PA_MIN_RAM_GB overrides RAM.
-STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10)}
+# "hi3d" (Hi3D v1.0 refinement through the local ComfyUI-Hi3D nodes) peaks higher than mesh:
+# the fp16 checkpoint alone is 7.7 GB and the 1536 pass voxelizes at the finest grid.
+STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10),
+               "hi3d": (12, 10)}
 
 
 def server_pid(port):
