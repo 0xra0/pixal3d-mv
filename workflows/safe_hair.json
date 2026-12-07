@@ -23,7 +23,7 @@
         "2",
         0
       ],
-      "framing": "auto",
+      "framing": "portrait crop",
       "crop_scale": 4.0,
       "fill": 0.5
     }
@@ -62,6 +62,16 @@
       "tube_sides": 3,
       "color": "auto",
       "also_save": "glb only"
+    }
+  },
+  "6": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "4",
+        1
+      ],
+      "filename_prefix": "safe_hair/preview"
     }
   }
 }
