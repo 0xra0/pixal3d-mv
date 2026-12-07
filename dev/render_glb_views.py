@@ -26,8 +26,14 @@ size = max((maxs - mins).length, 1e-6)
 
 scene = bpy.context.scene
 scene.render.engine = 'BLENDER_WORKBENCH'
-scene.display.shading.light = 'STUDIO'
-scene.display.shading.color_type = 'MATERIAL'
+import os as _os
+if _os.environ.get("SILHOUETTE"):
+    scene.display.shading.light = 'FLAT'
+    scene.display.shading.color_type = 'SINGLE'
+    scene.display.shading.single_color = (1.0, 0.0, 0.0)
+else:
+    scene.display.shading.light = 'STUDIO'
+    scene.display.shading.color_type = 'MATERIAL'
 scene.display.shading.show_object_outline = True
 scene.render.resolution_x = 640
 scene.render.resolution_y = 640

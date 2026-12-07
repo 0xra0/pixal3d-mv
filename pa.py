@@ -21,6 +21,10 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py texture <name> [mesh.glb] [1024|2048]           UltraTex PBR re-texture (04) -> ComfyUI/output/UltraTex/
                                                         (prefers cleaned low-poly mesh; prepares external inputs as needed;
                                                         1024 test, 2048 final; keeps the Smart UV layout)
+  pa.py d3dv3 <name> [mesh.glb] [seed] [--resolution 512|1024|1536]
+                                                        Direct3D-V3 refinement (DreamTechAI, runs locally on ROCm
+                                                        with per-stage dtypes; needs an RGBA front view)
+                                                        -> output/3D/<name>_d3dv3.glb, no textures
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -720,6 +724,45 @@ def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
     return out
 
 
+def d3dv3(name, glb=None, resolution=1536, seed=2026):
+    """Direct3D-V3 refinement: coarse GLB + RGBA front view -> output/3D/<name>_d3dv3.glb.
+
+    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 fp32 -> 1536 bf16)
+    directly in the ComfyUI env - no server needed. gfx1030 notes: stage dtypes avoid the
+    fp16 x0 runaway at 1024/1536; the DINOv3 encoder pass is fp16 with a chunked-SDPA
+    wrapper (this torch build only ships the math SDPA backend). The input view must be
+    RGBA - BiRefNet background removal NaNs under fp16 autocast on this GPU.
+    See dev/D3DV3_ROCM.md."""
+    glb = glb or newest_mesh(name)
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    ref = os.path.join(COMFY, "input", f"{name}_views", "front.png")
+    if not os.path.isfile(ref):
+        sys.exit(f"no reference view {ref} - run sheet+split (or views) first")
+    from PIL import Image
+    if Image.open(ref).mode != "RGBA":
+        sys.exit(f"{ref} is not RGBA - Direct3D-V3 needs an alpha view (BiRefNet is broken on gfx1030)")
+    repo = os.environ.get("PA_D3DV3_REPO", "/mnt/sata/projects/pixal3d-mv/dev/d3dv3/Direct3D-V3")
+    runner = os.path.join(HERE, "dev", "d3dv3", "run_d3dv3_cascade.py")
+    for p in (repo, runner):
+        if not os.path.exists(p):
+            sys.exit(f"missing {p} - clone Direct3D-V3 and keep dev/d3dv3/run_d3dv3_cascade.py")
+    if not os.path.isdir(os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3")):
+        sys.exit("no Direct3D-V3 weights at models/direct3d_v3/Direct3D-V3 (wushuang98/Direct3D-V3, ~15 GB)")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_d3dv3.glb")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")  # a rerun must not destroy the last result
+    py = sys.executable
+    env = dict(os.environ, PYTHONPATH=f"{COMFY}/.runtime-deps:{repo}",
+               PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    print("  mesh:", glb, "->", f"Direct3D-V3 cascade -> {resolution}", f", seed {seed}")
+    r = subprocess.run([py, runner, ref, glb, out, str(resolution)], cwd=repo, env=env)
+    if r.returncode != 0 or not os.path.isfile(out):
+        sys.exit("Direct3D-V3 cascade failed - see the log above")
+    print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)
+    return out
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -1067,7 +1110,7 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1111,6 +1154,13 @@ if __name__ == "__main__":
         texture(name, glb, res)
     elif cmd == "hi3d":
         hi3d(name, **hi3d_arguments(a[2:]))
+    elif cmd == "d3dv3":
+        rest = a[2:]
+        res = int(next((x for x in rest if x in ("512", "1024", "1536")), 1536))
+        seed = int(next((x for x in rest if x.isdigit() and x not in ("512", "1024", "1536")), 2026))
+        glb = next((x for x in rest if os.path.splitext(x)[1].lower() in
+                    (".glb", ".gltf", ".obj", ".ply", ".fbx", ".stl", ".blend")), None)
+        d3dv3(name, glb, res, seed)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

@@ -1,0 +1,147 @@
+diff --git a/nodes.py b/nodes.py
+index 27d1631..839e363 100644
+--- a/nodes.py
++++ b/nodes.py
+@@ -266,14 +266,20 @@ class VecShapeImageToMesh(IO.ComfyNode):
+                         pipe.dit, latents, cond, steps=steps, guidance_scale=guidance_scale,
+                         training_timesteps=pipe.sampling["training_timesteps"], callback=on_step,
+                     )
++                _lf = latents.float()
++                print(f"[VecShape] latents: nan {int(torch.isnan(_lf).sum())}/{_lf.numel()} "
++                      f"min {_lf.min().item():.3f} max {_lf.max().item():.3f}", flush=True)
+                 del cond
+ 
+                 mm.throw_exception_if_processing_interrupted()
+-                with _active(pipe.decoder, device):
++                with _active(pipe.decoder, device, fp32=True):
+                     shape_features = pipe.decoder((1.0 / pipe.latent_scale) * latents + pipe.latent_shift)
+                 pbar.update(1)
+-                with _active(pipe.decoder.field, device):
++                with _active(pipe.decoder.field, device, fp32=True):
+                     volume = grid.sample(pipe.decoder.field, shape_features)
++                _vf = volume.float()
++                print(f"[VecShape] volume: shape {tuple(_vf.shape)} nan {int(torch.isnan(_vf).sum())} "
++                      f"min {_vf.min().item():.3f} max {_vf.max().item():.3f}", flush=True)
+                 del shape_features, latents
+ 
+             mesh = grid.extract(volume)
+diff --git a/vecshape/models/decoder.py b/vecshape/models/decoder.py
+index d7b1fe0..3c779c8 100644
+--- a/vecshape/models/decoder.py
++++ b/vecshape/models/decoder.py
+@@ -5,7 +5,16 @@
+ # See NOTICE for the full FlashVDM license, attribution and scope.
+ 
+ import torch
+-from flash_attn import flash_attn_func
++try:
++    from flash_attn import flash_attn_func
++except ImportError:
++    flash_attn_func = None
++
++def _flash_attn_cpu(q, k, v):
++    # CPU fallback for reference/debug runs (SDPA handles causal=None the same)
++    import torch.nn.functional as F
++    return F.scaled_dot_product_attention(
++        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)).transpose(1, 2)
+ from torch import nn
+ 
+ from .vecset_dit import MLP
+@@ -61,7 +70,8 @@ class DecoderBlock(nn.Module):
+     def forward(self, shape_features):
+         projections = self.packed(self.attention_norm(shape_features)).unflatten(-1, (self.heads, -1))
+         query, key, value = projections.chunk(3, dim=-1)
+-        attended = flash_attn_func(
++        _fa = flash_attn_func if (flash_attn_func is not None and query.is_cuda) else _flash_attn_cpu
++        attended = _fa(
+             self.query_norm(query).to(value.dtype), self.key_norm(key).to(value.dtype), value
+         )
+         shape_features = shape_features + self.output(attended.flatten(2))
+@@ -75,7 +85,8 @@ def attend_region(queries, keys, values, stride, divisor):
+     selected = ranks.transpose(1, 2).unsqueeze(-1).expand(-1, -1, -1, keys.size(-1))
+     keys = keys.gather(1, selected).to(values.dtype)
+     values = values.gather(1, selected)
+-    return flash_attn_func(queries.to(values.dtype), keys, values)
++    _fa = flash_attn_func if (flash_attn_func is not None and queries.is_cuda) else _flash_attn_cpu
++    return _fa(queries.to(values.dtype), keys, values)
+ 
+ 
+ class GeoDecoder(nn.Module):
+diff --git a/vecshape/models/vecset_dit.py b/vecshape/models/vecset_dit.py
+index 1839a4b..03f0875 100644
+--- a/vecshape/models/vecset_dit.py
++++ b/vecshape/models/vecset_dit.py
+@@ -3,7 +3,16 @@
+ import math
+ 
+ import torch
+-from flash_attn import flash_attn_func
++try:
++    from flash_attn import flash_attn_func
++except ImportError:
++    flash_attn_func = None
++
++def _flash_attn_cpu(q, k, v):
++    # CPU fallback for reference/debug runs (SDPA handles causal=None the same)
++    import torch.nn.functional as F
++    return F.scaled_dot_product_attention(
++        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)).transpose(1, 2)
+ from torch import nn
+ 
+ 
+@@ -85,7 +94,8 @@ class Attention(nn.Module):
+             key, value = self.unpack(self.key(c), self.value(c))
+         query = self.query_norm(query).to(value.dtype)
+         key = self.key_norm(key).to(value.dtype)
+-        return self.output(flash_attn_func(query, key, value).flatten(2))
++        _fa = flash_attn_func if (flash_attn_func is not None and query.is_cuda) else _flash_attn_cpu
++        return self.output(_fa(query, key, value).flatten(2))
+ 
+ 
+ class VecSetDiTBlock(nn.Module):
+diff --git a/vecshape/pipeline.py b/vecshape/pipeline.py
+index f5bc0b5..1a92c32 100644
+--- a/vecshape/pipeline.py
++++ b/vecshape/pipeline.py
+@@ -16,11 +16,16 @@ from .utils.mesh import Mesh, SurfaceGrid
+ 
+ 
+ @contextmanager
+-def _active(module, device):
++def _active(module, device, fp32=False):
+     try:
+         module.to(device)
+-        with torch.autocast("cuda", torch.float16, cache_enabled=False):
++        if fp32:
++            # ROCm/gfx1030: fp16 autocast garbles the shape decoder's SDF field
++            # (whole grid saturates <= 0); its weights are fp32 anyway.
+             yield
++        else:
++            with torch.autocast("cuda", torch.float16, cache_enabled=False):
++                yield
+     finally:
+         module.cpu()
+         torch.cuda.empty_cache()
+diff --git a/vecshape/utils/image.py b/vecshape/utils/image.py
+index 2e05f65..6f2d7e1 100644
+--- a/vecshape/utils/image.py
++++ b/vecshape/utils/image.py
+@@ -43,8 +43,16 @@ class BackgroundRemover:
+         batch = self.transform(rgb).unsqueeze(0).to(device)
+         self.model.to(device)
+         try:
+-            with torch.autocast("cuda", dtype=torch.float16):
+-                alpha = self.model(batch)[-1].sigmoid()[0, 0].cpu()
++            try:
++                with torch.autocast("cuda", dtype=torch.float16):
++                    raw = self.model(batch)[-1]
++            except RuntimeError:
++                raw = None
++            if raw is None or torch.isnan(raw).any():
++                # ROCm/gfx1030: fp16 autocast overflows to NaN in BiRefNet;
++                # retry the mask pass in full fp32 (small model, one call per image).
++                raw = self.model(batch.float())[-1]
++            alpha = raw.sigmoid()[0, 0].float().cpu()
+         finally:
+             self.model.cpu()
+             torch.cuda.empty_cache()

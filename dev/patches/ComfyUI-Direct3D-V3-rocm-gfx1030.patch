@@ -1,0 +1,73 @@
+diff --git a/direct3d/pipeline.py b/direct3d/pipeline.py
+index d94bed9..7e340fa 100644
+--- a/direct3d/pipeline.py
++++ b/direct3d/pipeline.py
+@@ -298,8 +298,18 @@ class Direct3DV3Pipeline:
+                     size = self._configs[stage]["image_size"]
+                     if size not in by_size:
+                         by_size[size] = [encoder(pixels, size) for pixels in images]
+-                        if not keep_on_gpu:
+-                            by_size[size] = [context.cpu() for context in by_size[size]]
++            # ROCm/gfx1030: fp16 autocast overflows in DINOv3 at large image
++            # sizes (1024/1536); recompute any NaN contexts in full fp32.
++            for size, contexts in list(by_size.items()):
++                if any(torch.isnan(c.float()).any() for c in contexts):
++                    encoder.float()
++                    by_size[size] = [encoder(pixels.float(), size) for pixels in images]
++                    if not keep_on_gpu:
++                        by_size[size] = [c.float().cpu() for c in by_size[size]]
++            if not keep_on_gpu:
++                for size, contexts in by_size.items():
++                    if contexts[0].is_cuda:
++                        by_size[size] = [context.cpu() for context in contexts]
+         finally:
+             if self.offload != "disk":
+                 encoder.cpu()
+diff --git a/direct3d/utils/fill_holes.py b/direct3d/utils/fill_holes.py
+index cecd2a6..517f6e0 100644
+--- a/direct3d/utils/fill_holes.py
++++ b/direct3d/utils/fill_holes.py
+@@ -1,6 +1,17 @@
+-import fillhole_cpp
+ import torch
+ 
++try:
++    import fillhole_cpp
++except ImportError:  # ROCm / no CUDA extension: pure-torch ear clipping
++    from .rocm_shim import fill_hole_cuda1 as _torch_fill
++
++    class _FillholeShim:
++        @staticmethod
++        def fill_hole_cuda1(*args, **kwargs):
++            return _torch_fill(*args, **kwargs)
++
++    fillhole_cpp = _FillholeShim
++
+ 
+ def _group_edges(faces, num_vertices):
+     # Keep directed edges for the boundary winding, group their undirected keys.
+diff --git a/direct3d/utils/voxelization.py b/direct3d/utils/voxelization.py
+index 538e97c..c8a5070 100644
+--- a/direct3d/utils/voxelization.py
++++ b/direct3d/utils/voxelization.py
+@@ -1,8 +1,19 @@
+ from itertools import product
+ 
+-import cudavoxelize
+ import torch
+ 
++try:
++    import cudavoxelize
++except ImportError:  # ROCm / no CUDA extension: pure-torch voxelizer
++    from .rocm_shim import voxelize as _torch_voxelize
++
++    class _CudavoxelizeShim:
++        @staticmethod
++        def voxelize(*args, **kwargs):
++            return _torch_voxelize(*args, **kwargs)
++
++    cudavoxelize = _CudavoxelizeShim
++
+ 
+ def voxelize(vertices, faces, dim, patch_size):
+     vertices = vertices.to(torch.float32).contiguous() * 0.5
