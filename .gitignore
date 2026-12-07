@@ -48,3 +48,7 @@ dev/d3dv3/__pycache__/
 # local clones of upstream repos (mirror only)
 dev/safehair/ComfyUI-SAFE-Hair/
 dev/safehair/SAFE-Hair-Code/
+
+# local clones of upstream repos (mirror only)
+dev/kandsr/ComfyUI-Kandinsky-Image-SR-2-0/
+dev/kandsr/kandinsky-image-sr/

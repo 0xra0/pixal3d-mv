@@ -1,0 +1,31 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {"image": "pa_kandsr_in.png"}
+  },
+  "2": {
+    "class_type": "KandinskyImageSRModelLoader",
+    "inputs": {"model_name": "kandinsky_image_sr_2.0_fp8.safetensors"}
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {"vae_name": "flux1_vae.safetensors"}
+  },
+  "4": {
+    "class_type": "KandinskyImageSRUpscale",
+    "inputs": {
+      "model": ["2", 0],
+      "vae": ["3", 0],
+      "image": ["1", 0],
+      "upscale_factor": "x4",
+      "creativity": 4,
+      "tile_size": 1024,
+      "overlap": 0.25,
+      "tile_batch_size": 1
+    }
+  },
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {"images": ["4", 0], "filename_prefix": "kandsr/out"}
+  }
+}

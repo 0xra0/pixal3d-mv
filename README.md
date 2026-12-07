@@ -250,6 +250,17 @@ $P pa.py hair demo path/to/portrait.jpg 42 --strands 8000
 
 One-time setup: node pack `ComfyUI-SAFE-Hair` in `custom_nodes/` (needs the ROCm patches from `dev/patches/`), weights `safehair_hair20k.pt` + `curl_bank.npz` into `models/safe_hair/`, and the loader builds the head template once (3.5 GB USC-HairSalon download, deleted after). gfx1030 requirements (`MIOPEN_FIND_MODE=3`, `MEDIAPIPE_DISABLE_GPU=1`, no DISPLAY, mediapipe 0.10.x) are all set in `launch_comfy_qwen.sh`; MIOpen warmup patches make runs deterministic. See `dev/SAFE_HAIR_ROCM.md`. The GLB is in the template-head frame (metres, y up, face +z) — move/scale it onto your character's head.
 
+### Kandinsky ImageSR 2.0 upscaling (local, ROCm — working)
+
+[Kandinsky ImageSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) is a one-step diffusion super-resolution model (x2/x4, tiled — any input size). Works on the RX 6800 unpatched:
+
+```bash
+$P pa.py upscale lantern path/to/image.png x2            # -> output/KandinskySR/lantern_sr_x2.png
+$P pa.py upscale lantern render.png x4 --creativity 4    # 4 = default strength; 0 = closest to input
+```
+
+One-time setup: `kandinsky_image_sr_2.0_fp8.safetensors` (4 GB) into `models/diffusion_models/`, FLUX.1 VAE as `models/vae/flux1_vae.safetensors` (see `dev/KANDINSR_ROCM.md` for the ungated source). x2/creativity-0 is pixel-faithful (+0.23 dB over bicubic measured); deep x4 invents detail by design. ~70 s per 1024-tile run.
+
 ### Validation
 
 ```bash
