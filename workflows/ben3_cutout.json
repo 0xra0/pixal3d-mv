@@ -1,0 +1,38 @@
+{
+  "1": {
+    "class_type": "BEN3ModelLoader",
+    "inputs": {
+      "checkpoint": "ben3.pth",
+      "precision": "fp32",
+      "image_size": 1024
+    }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "pa_cutout_in.png"
+    }
+  },
+  "3": {
+    "class_type": "BEN3RemoveBackground",
+    "inputs": {
+      "ben3_model": ["1", 0],
+      "image": ["2", 0],
+      "background": "alpha",
+      "background_color": "#00FF00",
+      "hypothesis": "auto (classifier)",
+      "batch_size": 4,
+      "mask_threshold": 0.5,
+      "mask_offset": 0,
+      "mask_blur": 0,
+      "invert_mask": false
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["3", 0],
+      "filename_prefix": "ben3_cutout"
+    }
+  }
+}

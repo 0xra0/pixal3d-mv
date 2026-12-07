@@ -25,6 +25,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         Direct3D-V3 refinement (DreamTechAI, runs locally on ROCm
                                                         with per-stage dtypes; needs an RGBA front view)
                                                         -> output/3D/<name>_d3dv3.glb, no textures
+  pa.py cutout <name> [image.png]                       BEN3 background removal (PramaLLC, works on gfx1030 in fp32;
+                                                        needs MIOPEN_FIND_MODE=3, see launch script)
+                                                        -> input/<name>_cutout.png (RGBA), backups at .prev
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -763,6 +766,43 @@ def d3dv3(name, glb=None, resolution=1536, seed=2026):
     return out
 
 
+def cutout(name, image=None):
+    """BEN3 background removal: any RGB image -> RGBA cutout in ComfyUI/input/<name>_cutout.png.
+
+    BEN3 (PramaLLC, DINOv3-ViT-B/16 + DPT multi-hypothesis head) replaces the broken-on-gfx1030
+    BiRefNet: mask IoU vs alpha 0.84-0.94, run-to-run identical in fp32. fp16 is NOT safe here
+    (nondeterministic on some inputs), so the workflow pins precision fp32. The server needs
+    MIOPEN_FIND_MODE=3 (launch_comfy_qwen.sh) or the DPT convs silently corrupt.
+    """
+    image = image or os.path.join(COMFY, "input", f"{name}_views", "front.png")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not os.path.isfile(os.path.join(COMFY, "models", "BEN3", "ben3.pth")):
+        sys.exit("no BEN3 weights models/BEN3/ben3.pth - download PramaLLC/BEN3/ben3.pth (0.46 GB)")
+    dst = f"pa_{name}_cutout_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("ben3_cutout.json")
+    p["2"]["inputs"]["image"] = dst
+    p["4"]["inputs"]["filename_prefix"] = f"ben3/{name}_cutout"
+    print("  image:", image)
+    files = run(p, "cutout")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("BEN3 cutout produced no PNG")
+    out = os.path.join(COMFY, "input", f"{name}_cutout.png")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")
+    if os.path.abspath(produced[-1]) != os.path.abspath(out):
+        shutil.move(produced[-1], out)
+    from PIL import Image as PImage
+    mode = PImage.open(out).mode
+    print("  cutout:", out, f"({mode})")
+    if mode != "RGBA":
+        print("  WARNING: output is not RGBA - check the BEN3 node output type")
+    print("  next: pa.py asset", name, out, " (or use it wherever an RGBA view is needed)")
+    return out
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -1110,7 +1150,7 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "d3dv3", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "cutout", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1161,6 +1201,11 @@ if __name__ == "__main__":
         glb = next((x for x in rest if os.path.splitext(x)[1].lower() in
                     (".glb", ".gltf", ".obj", ".ply", ".fbx", ".stl", ".blend")), None)
         d3dv3(name, glb, res, seed)
+    elif cmd == "cutout":
+        rest = a[2:]
+        img = next((x for x in rest if os.path.splitext(x)[1].lower() in
+                    (".png", ".jpg", ".jpeg", ".webp")), None)
+        cutout(name, img)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

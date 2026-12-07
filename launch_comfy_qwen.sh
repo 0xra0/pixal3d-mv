@@ -11,6 +11,11 @@ set -euo pipefail
 # TRELLIS2_NAF_STRICT=1 turns every bilinear stand-in (DummyNAF, CPU bilinear projection) into an error;
 # pa.py mesh reads this server's environment and refuses to submit without it.
 export TRELLIS2_REAL_NAF="${TRELLIS2_REAL_NAF:-1}" TRELLIS2_NATTEN_IMPL="${TRELLIS2_NATTEN_IMPL:-rocm}"
+# MIOPEN_FIND_MODE=3 (fast find): gfx1030 MIOpen's default algo cache picks WRONG
+# convolution algos for some shapes (BEN3's DPT head: first call right, cached
+# calls wrong by 3.37 max, nondeterministic per-process). Fast-find is exact:
+# BEN3 mask IoU vs alpha 0.84-0.94 and rerun-identical. Costs nothing.
+export MIOPEN_FIND_MODE="${MIOPEN_FIND_MODE:-3}"
 export TRELLIS2_NAF_STRICT="${TRELLIS2_NAF_STRICT:-1}"
 # FlashAttention for gfx1030 (fable_attn HIP kernels) is installed, but ComfyUI's
 # --use-flash-attention path REFUSES masks and pays an exception per masked call —

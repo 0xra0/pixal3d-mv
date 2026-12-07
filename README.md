@@ -216,6 +216,29 @@ Flags: `[mesh.glb] [seed] --resolution 512|1024|1536 --steps N --cpu-offload --o
 - Hi3D returns every mesh centred on its vertex mean with a radius of one. The runner puts it back into the coarse mesh's frame (centre and size), so the GLB keeps the raw mesh's scale.
 - Not verified until the first CUDA run: **axis convention**. The raw Pixal3D GLB is Z-up (it imports lying on its back) and Hi3D voxelizes the coarse mesh as-is, with no documented up/front axis. If the result comes out rotated against the front view, feed a stood-up mesh (`fix` output) as `[mesh.glb]`.
 
+### Direct3D-V3 refinement (local, ROCm — working)
+
+[Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3) refines a coarse mesh against a reference view with a sparse DiT over raw SDF voxels (512 → 1024 → 1536 cascade, up to 2.8M faces). Runs on the RX 6800 via `dev/d3dv3/run_d3dv3_cascade.py` (per-stage dtypes: 512 fp16, 1024 fp32, 1536 bf16 — gfx1030 details in `dev/D3DV3_ROCM.md`):
+
+```bash
+$P pa.py d3dv3 lantern        # newest raw GLB + input/lantern_views/front.png -> output/3D/lantern_d3dv3.glb
+$P pa.py prep lantern /mnt/ssd/ComfyUI/output/3D/lantern_d3dv3.glb
+```
+
+The front view must be RGBA (BiRefNet background removal is broken on gfx1030; the pipeline's views are alpha renders, so this is the normal case). One-time setup: clone the repo into `dev/d3dv3/Direct3D-V3`, weights `wushuang98/Direct3D-V3` (~15 GB) into `models/direct3d_v3/Direct3D-V3`.
+
+VecShape (Direct3D-V3's own Stage-1 coarse generator) is installed but **broken upstream** — it ignores conditioning even on CPU fp32; see `dev/D3DV3_ROCM.md` for the root-cause writeup. Keep Trellis2 for coarse meshes.
+
+### BEN3 background removal (local, ROCm — working)
+
+[BEN3](https://github.com/PramaLLC/BEN3) (DINOv3-ViT-B/16 + DPT multi-hypothesis head) cuts the subject out of any RGB image. It replaces the broken-on-gfx1030 BiRefNet:
+
+```bash
+$P pa.py cutout lantern path/to/photo.jpg    # -> input/lantern_cutout.png (RGBA), 5 s
+```
+
+One-time setup: node pack `ComfyUI-BEN3` in `custom_nodes/` (stock, no patch), weights `PramaLLC/BEN3/ben3.pth` (0.46 GB) into `models/BEN3/`. Hard requirements on this rig: the workflow pins **fp32** (fp16 is nondeterministic on some inputs) and the server needs **`MIOPEN_FIND_MODE=3`** (set in `launch_comfy_qwen.sh`) — gfx1030 MIOpen's default algo cache silently picks wrong convolutions in BEN3's DPT head. With both, mask IoU vs ground-truth alpha is 0.84–0.94 and runs are bit-identical. See `dev/BEN3_ROCM.md`.
+
 ### Validation
 
 ```bash
