@@ -1,0 +1,64 @@
+diff --git a/nodes.py b/nodes.py
+index c4a624d..7156be4 100644
+--- a/nodes.py
++++ b/nodes.py
+@@ -274,7 +274,13 @@ class SafeHairExport(IO.ComfyNode):
+             results.append(UI.SavedResult(os.path.basename(base) + ".glb", subfolder, IO.FolderType.output))
+             paths.append(base + ".glb")
+             counter += 1
+-        return IO.NodeOutput(Types.File3D(paths[0]), "\n".join(paths), ui=UI.Saved3DModels(results))
++        try:
++            ui = UI.Saved3DModels(results)
++        except AttributeError:
++            # this ComfyUI's comfy_api.latest predates Saved3DModels; the GLB is
++            # already written, just report the plain saved-file entry.
++            ui = results[0] if len(results) == 1 else results
++        return IO.NodeOutput(Types.File3D(paths[0]), "\n".join(paths), ui=ui)
+ 
+ 
+ NODES = [SafeHairLoadModel, SafeHairPreprocess, SafeHairSampler, SafeHairExport]
+diff --git a/pipeline.py b/pipeline.py
+index 3a397d4..f8c8889 100644
+--- a/pipeline.py
++++ b/pipeline.py
+@@ -337,6 +337,14 @@ def sample(m: SafeHairModel, p: dict, seed: int = 0, curl_gain: float = 1.3, ref
+         cam_in.K[:, :2] *= size / cam_in.size
+         cam_in.size = size
+     x = _to_tensor(p["img_in"], size)
++    if m.device.type == "cuda" and not getattr(m, "warmed", False):
++        # gfx1030 MIOpen: the first call per conv shape can land on a corrupted
++        # algo (here it is the FIRST call that is wrong and the cached one right -
++        # the mirror image of the BEN3 failure). One throwaway 1-step reconstruct
++        # warms every shape; afterwards runs are deterministic and within 1% of
++        # the CPU reference in active follicles. See dev/SAFE_HAIR_ROCM.md.
++        reconstruct(m.model, torch.zeros_like(x), cam_in, 1, 1.0, float(cfg.infer.tau_occ), 0)
++        m.warmed = True
+     rec = reconstruct(m.model, x, cam_in, int(cfg.infer.steps), float(cfg.infer.cfg_scale), float(cfg.infer.tau_occ), seed)
+     if m.bank is not None and curl_gain > 0:
+         rec["pts"] = add_curls(rec["pts"], rec["desc"][:, 1], m.bank, gain=curl_gain, head=head,
+diff --git a/safe_hair/wild.py b/safe_hair/wild.py
+index ffb7ce1..dd5d7dc 100644
+--- a/safe_hair/wild.py
++++ b/safe_hair/wild.py
+@@ -56,6 +56,12 @@ class FaceParser:
+ 
+     @torch.no_grad()
+     def __call__(self, img: np.ndarray) -> np.ndarray:
++        if not getattr(self, "warmed", False) and self.device.type == "cuda":
++            # gfx1030 MIOpen: the first call per conv shape can land on a corrupted
++            # algo (the mirror of the BEN3 failure). Warm the parser on a black
++            # frame once; the real mask then matches the CPU run bit-for-bit.
++            self.net(pixel_values=torch.zeros(1, 3, 512, 512, device=self.device))
++            self.warmed = True
+         x = self.proc(images=Image.fromarray(img), return_tensors="pt")["pixel_values"].to(self.device)
+         lg = self.net(pixel_values=x).logits
+         lg = torch.nn.functional.interpolate(lg, size=img.shape[:2], mode="bilinear", align_corners=False)
+@@ -72,7 +78,7 @@ class Landmarker:
+             if not os.path.exists(path):
+                 os.makedirs(CACHE, exist_ok=True)
+                 urllib.request.urlretrieve(LANDMARKER_URL, path)
+-        opts = vision.FaceLandmarkerOptions(base_options=mpp.BaseOptions(model_asset_path=path), num_faces=1)
++        opts = vision.FaceLandmarkerOptions(base_options=mpp.BaseOptions(model_asset_path=path, delegate=mpp.BaseOptions.Delegate.CPU), num_faces=1)
+         self.det = vision.FaceLandmarker.create_from_options(opts)
+         self.mp = mp
+ 

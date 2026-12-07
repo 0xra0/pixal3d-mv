@@ -28,6 +28,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py cutout <name> [image.png]                       BEN3 background removal (PramaLLC, works on gfx1030 in fp32;
                                                         needs MIOPEN_FIND_MODE=3, see launch script)
                                                         -> input/<name>_cutout.png (RGBA), backups at .prev
+  pa.py hair   <name> [image.png] [seed] [--strands N]  SAFE-Hair: 3D strand hair from one photo (NeurIPS 2026,
+                                                        runs on gfx1030 with the launch-script env)
+                                                        -> output/3D/<name>_hair.glb (tubes, vertex colours)
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -803,6 +806,46 @@ def cutout(name, image=None):
     return out
 
 
+def hair(name, image=None, seed=0, max_strands=12000):
+    """SAFE-Hair: single photo -> 3D strand hair as a GLB -> output/3d/<name>_hair.glb.
+
+    Runs the ComfyUI-SAFE-Hair nodes (DINOv2 conditioner, one-step scalp-field decode,
+    curl synthesis, test-time refine against the photo's hair mask, per-point colours
+    sampled from the photo). ~50 s. Needs the one-time USC-HairSalon template build
+    (3.5 GB download, deleted after the build) - the loader does it automatically.
+    gfx1030 requirements: MIOPEN_FIND_MODE=3, MEDIAPIPE_DISABLE_GPU=1 and no DISPLAY
+    (all set in launch_comfy_qwen.sh); warmup patches for the MIOpen first-call
+    corruption; mediapipe must be 0.10.x (1.3.0 SIGKILLs itself). See
+    dev/SAFE_HAIR_ROCM.md. Output frame: metres, y up, face towards +z, template head
+    origin - move/scale onto the character's head.
+    """
+    image = image or os.path.join(COMFY, "input", f"{name}_views", "front.png")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    from PIL import Image as PImage
+    if PImage.open(image).mode == "RGBA":
+        image = cutout(name, image)  # a transparency render reads as an empty photo: flatten it first
+    dst = f"pa_{name}_safehair_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("safe_hair.json")
+    p["2"]["inputs"]["image"] = dst
+    p["4"]["inputs"]["seed"] = new_seed(seed, bits=2 ** 32)  # SAFE-Hair caps the seed at uint32
+    p["5"]["inputs"]["filename_prefix"] = f"3d/{name}_hair"
+    p["5"]["inputs"]["max_strands"] = int(max_strands)
+    print("  image:", image, f", seed {p['4']['inputs']['seed']}, max_strands {max_strands}")
+    files = run(p, "hair")
+    produced = [f for f in files if f.endswith(".glb")]
+    if not produced:
+        sys.exit("SAFE-Hair produced no GLB")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_hair.glb")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")
+    if os.path.abspath(produced[-1]) != os.path.abspath(out):
+        shutil.move(produced[-1], out)
+    print("  hair:", out)
+    return out
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -1150,7 +1193,7 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "d3dv3", "cutout", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "cutout", "hair", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1206,6 +1249,13 @@ if __name__ == "__main__":
         img = next((x for x in rest if os.path.splitext(x)[1].lower() in
                     (".png", ".jpg", ".jpeg", ".webp")), None)
         cutout(name, img)
+    elif cmd == "hair":
+        rest = a[2:]
+        img = next((x for x in rest if os.path.splitext(x)[1].lower() in
+                    (".png", ".jpg", ".jpeg", ".webp")), None)
+        strands = int(rest[rest.index("--strands") + 1]) if "--strands" in rest else 12000
+        seed = int(next((x for x in rest if x.isdigit() and "--" not in x and x != "0" or x == "0" and x.isdigit()), 0))
+        hair(name, img, seed, strands)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

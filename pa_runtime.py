@@ -18,7 +18,7 @@ NAF_ENV = {"TRELLIS2_REAL_NAF": "1",
 # "hi3d" (Hi3D v1.0 refinement through the local ComfyUI-Hi3D nodes) peaks higher than mesh:
 # the fp16 checkpoint alone is 7.7 GB and the 1536 pass voxelizes at the finest grid.
 STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10),
-               "hi3d": (12, 10)}
+               "hi3d": (12, 10), "hair": (8, 6), "cutout": (6, 4)}
 
 
 def server_pid(port):

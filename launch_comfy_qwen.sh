@@ -16,6 +16,13 @@ export TRELLIS2_REAL_NAF="${TRELLIS2_REAL_NAF:-1}" TRELLIS2_NATTEN_IMPL="${TRELL
 # calls wrong by 3.37 max, nondeterministic per-process). Fast-find is exact:
 # BEN3 mask IoU vs alpha 0.84-0.94 and rerun-identical. Costs nothing.
 export MIOPEN_FIND_MODE="${MIOPEN_FIND_MODE:-3}"
+# MediaPipe's face landmarker (SAFE-Hair) initialises a GL context even on the CPU
+# delegate and aborts the whole server with X11 GLX BadAccess on this rig. CPU only.
+export MEDIAPIPE_DISABLE_GPU="${MEDIAPIPE_DISABLE_GPU:-1}"
+# MediaPipe's landmarker still initialises an EGL/GLX context inside the server and
+# the X11 GLX access either kills the server or deadlocks the node (X Error BadAccess).
+# Nothing else in this stack needs X11, so drop the display for the server process.
+unset DISPLAY
 export TRELLIS2_NAF_STRICT="${TRELLIS2_NAF_STRICT:-1}"
 # FlashAttention for gfx1030 (fable_attn HIP kernels) is installed, but ComfyUI's
 # --use-flash-attention path REFUSES masks and pays an exception per masked call —

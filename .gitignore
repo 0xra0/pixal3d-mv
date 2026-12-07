@@ -44,3 +44,7 @@ dev/d3dv3/Direct3D-V3_Comfyui_Nodes/
 dev/d3dv3/VecShape/
 dev/d3dv3/VecShape-Comfyui-nodes/
 dev/d3dv3/__pycache__/
+
+# local clones of upstream repos (mirror only)
+dev/safehair/ComfyUI-SAFE-Hair/
+dev/safehair/SAFE-Hair-Code/

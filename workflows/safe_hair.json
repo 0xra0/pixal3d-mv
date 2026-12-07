@@ -1,0 +1,67 @@
+{
+  "1": {
+    "class_type": "SafeHairLoadModel",
+    "inputs": {
+      "checkpoint": "safehair_hair20k.pt",
+      "offload_to_cpu": false
+    }
+  },
+  "2": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "pa_safehair_in.png"
+    }
+  },
+  "3": {
+    "class_type": "SafeHairPreprocess",
+    "inputs": {
+      "safe_hair_model": [
+        "1",
+        0
+      ],
+      "image": [
+        "2",
+        0
+      ],
+      "framing": "auto",
+      "crop_scale": 4.0,
+      "fill": 0.5
+    }
+  },
+  "4": {
+    "class_type": "SafeHairSampler",
+    "inputs": {
+      "safe_hair_model": [
+        "1",
+        0
+      ],
+      "safe_hair_input": [
+        "3",
+        0
+      ],
+      "seed": 0,
+      "curl_gain": 1.3,
+      "refine": true,
+      "iters": 500,
+      "refine_iters": 500
+    }
+  },
+  "5": {
+    "class_type": "SafeHairExport",
+    "inputs": {
+      "strands": [
+        "4",
+        0
+      ],
+      "filename_prefix": "3d/safe_hair",
+      "geometry": "tubes",
+      "max_strands": 12000,
+      "points_per_strand": 24,
+      "root_radius": 0.25,
+      "tip_radius": 0.08,
+      "tube_sides": 3,
+      "color": "auto",
+      "also_save": "glb only"
+    }
+  }
+}

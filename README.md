@@ -239,6 +239,17 @@ $P pa.py cutout lantern path/to/photo.jpg    # -> input/lantern_cutout.png (RGBA
 
 One-time setup: node pack `ComfyUI-BEN3` in `custom_nodes/` (stock, no patch), weights `PramaLLC/BEN3/ben3.pth` (0.46 GB) into `models/BEN3/`. Hard requirements on this rig: the workflow pins **fp32** (fp16 is nondeterministic on some inputs) and the server needs **`MIOPEN_FIND_MODE=3`** (set in `launch_comfy_qwen.sh`) — gfx1030 MIOpen's default algo cache silently picks wrong convolutions in BEN3's DPT head. With both, mask IoU vs ground-truth alpha is 0.84–0.94 and runs are bit-identical. See `dev/BEN3_ROCM.md`.
 
+### SAFE-Hair strand generation (local, ROCm — working)
+
+[SAFE-Hair](https://safe-hair.github.io/) (NeurIPS 2026) turns a single photo into 3D strand hair with per-vertex colours sampled from the photo, exported as a GLB:
+
+```bash
+$P pa.py hair demo path/to/portrait.jpg        # -> output/3D/demo_hair.glb, ~50 s
+$P pa.py hair demo path/to/portrait.jpg 42 --strands 8000
+```
+
+One-time setup: node pack `ComfyUI-SAFE-Hair` in `custom_nodes/` (needs the ROCm patches from `dev/patches/`), weights `safehair_hair20k.pt` + `curl_bank.npz` into `models/safe_hair/`, and the loader builds the head template once (3.5 GB USC-HairSalon download, deleted after). gfx1030 requirements (`MIOPEN_FIND_MODE=3`, `MEDIAPIPE_DISABLE_GPU=1`, no DISPLAY, mediapipe 0.10.x) are all set in `launch_comfy_qwen.sh`; MIOpen warmup patches make runs deterministic. See `dev/SAFE_HAIR_ROCM.md`. The GLB is in the template-head frame (metres, y up, face +z) — move/scale it onto your character's head.
+
 ### Validation
 
 ```bash
