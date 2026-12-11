@@ -1,0 +1,27 @@
+diff --git a/dev/invsr/ComfyUI_InvSR/comfyui_invsr_trimmed/utils/util_color_fix.py b/dev/invsr/ComfyUI_InvSR/comfyui_invsr_trimmed/utils/util_color_fix.py
+index b5b48d7..00e4183 100644
+--- a/dev/invsr/ComfyUI_InvSR/comfyui_invsr_trimmed/utils/util_color_fix.py
++++ b/dev/invsr/ComfyUI_InvSR/comfyui_invsr_trimmed/utils/util_color_fix.py
+@@ -84,6 +84,12 @@ def wavelet_reconstruction(content_feat:Tensor, style_feat:Tensor):
+     # calculate the wavelet decomposition of the content feature
+     content_high_freq, content_low_freq = wavelet_decomposition(content_feat)
+     del content_low_freq
++    # Full-res wavelet on GPU hangs MIOpen on gfx1030 (kfd_wait_on_events at
++    # 2560x1696 conv, 2026-12-10; MIOPEN_FIND_MODE=3 does not fix this box's
++    # conv algo cache). Run the entire color-fix on CPU: post-decode there is
++    # no other GPU consumer, and 8 OMP threads finish it in ~1-2 min.
++    content_feat = content_feat.to("cpu")
++    style_feat = style_feat.to("cpu")
+     # calculate the wavelet decomposition of the style feature
+     style_high_freq, style_low_freq = wavelet_decomposition(style_feat)
+     del style_high_freq
+@@ -94,6 +100,9 @@ def ycbcr_color_replace(content_feat:Tensor, style_feat:Tensor):
+     """
+     Apply ycbcr decomposition, so that the content will have the same color as the style.
+     """
++    # same CPU-force as wavelet_reconstruction (MIOpen hang, see there)
++    content_feat = content_feat.to("cpu")
++    style_feat = style_feat.to("cpu")
+     content_y = rgb2ycbcrTorch(content_feat, only_y=True)
+     style_ycbcr = rgb2ycbcrTorch(style_feat, only_y=False)
+ 
