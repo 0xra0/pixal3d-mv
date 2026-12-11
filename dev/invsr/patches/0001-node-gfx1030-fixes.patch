@@ -1,0 +1,228 @@
+--- a/dev/invsr/ComfyUI_InvSR/node.py
++++ b/dev/invsr/ComfyUI_InvSR/node.py
+@@ -14,6 +14,55 @@
+ 
+ any = AnyType("*")
+ 
++# --- gfx1030: memory-bounded attention for long sequences ---
++# This torch/ROCm build only ships the math SDPA backend, which materialises the
++# N^2 attention matrix; InvSR's noise predictor attends over up to 262k tokens
++# (4 heads x dim 64) -> 34+ GB. Replace those calls with a chunked online-free
++# attention: per query-chunk the full-KV score matrix still fits in VRAM, GEMMs
++# run in fp16 with fp32 accumulation, softmax in fp16 with max subtraction.
++# Verified against an fp32 CPU reference; the compute is tiny (4 heads).
++_orig_sdpa = torch.nn.functional.scaled_dot_product_attention
++
++def _chunked_sdpa(q, k, v, scale=None):
++    # q,k,v: (B, H, N, D); returns (B, H, N, D)
++    B, H, N, D = q.shape
++    if scale is None:
++        scale = 1.0 / (D ** 0.5)
++    if B != 1:
++        return torch.stack([_chunked_sdpa(q[b:b+1], k[b:b+1], v[b:b+1], scale) for b in range(B)], 0)
++    # query-chunk size so the (H, BQ, N) score tensor stays ~1 GB in fp16;
++    # softmax runs in place (exp_) to avoid a second full-size copy.
++    bq = max(1, (1 * 1024**3) // (H * N * 2))
++    outs = []
++    for qs in range(0, N, bq):
++        qc = q[0, :, qs:qs + bq]                     # (H, BQ, D)
++        s = torch.einsum("hid,hjd->hij", qc, k[0])   # (H, BQ, N) fp16
++        s *= scale
++        s -= s.amax(dim=-1, keepdim=True)
++        s.exp_()
++        o = torch.einsum("hij,hjd->hid", s, v[0])
++        o = o / s.sum(dim=-1, keepdim=True).clamp_min(1e-6)   # softmax normalisation
++        outs.append(o)
++    out = torch.cat(outs, dim=1)                     # (H, N, D)
++    return out[None].to(q.dtype)
++
++def _safe_sdpa(q, k, v, attn_mask=None, dropout_p=0.0, is_causal=False, scale=None, **kw):
++    # device-agnostic: math-SDPA at N>4096 materialises an N^2 matrix on any device,
++    # so the chunked path applies on CPU too (also makes the whole thing CPU-testable)
++    if (q.dim() == 4 and q.shape[-2] > 4096 and attn_mask is None
++            and not is_causal and dropout_p == 0.0):
++        return _chunked_sdpa(q, k, v, scale)
++    return _orig_sdpa(q, k, v, attn_mask=attn_mask, dropout_p=dropout_p, is_causal=is_causal, scale=scale, **kw)
++
++from contextlib import contextmanager as _cm
++@_cm
++def fable_sdpa_scoped():
++    torch.nn.functional.scaled_dot_product_attention = _safe_sdpa
++    try:
++        yield
++    finally:
++        torch.nn.functional.scaled_dot_product_attention = _orig_sdpa
++
+ def split_tensor_into_batches(tensor, batch_size):
+     """
+     Split a tensor into smaller batches of specified size
+@@ -50,6 +99,86 @@
+     return batches
+ 
+ 
++def _force_noise_predictor_fp32(np_model):
++    """gfx1030: the noise predictor's first DownEncoderBlock2D conv
++    (1,256,256,256)->(1,256,128,128) in fp16 emits 100% NaN latents, which
++    silently propagate through the tile=32 VAE decode to a fully NaN image.
++    Cast this model to fp32 AND wrap its forward to disable autocast and cast
++    the fp16 input image to fp32 -- all three are load-bearing: autocast alone
++    re-casts fp32 weights/inputs back to fp16, and fp32 weights with a half
++    input raise "Input type (c10::Half) and bias type (float) should match".
++    """
++    np_model.to(device=np_model.device, dtype=torch.float32)
++    _orig = np_model.forward
++
++    def _fp32_forward(sample, *args, **kwargs):
++        sample = sample.float()
++        with torch.amp.autocast("cuda", enabled=False):
++            return _orig(sample, *args, **kwargs)
++
++    np_model.forward = _fp32_forward
++    np_model._gfx1030_fp32 = True
++
++
++def attach_cpu_vae_shim(vae, out_device):
++    """gfx1030: every GPU variant of the SD-turbo VAE (diffusers untiled/tiled,
++    comfy untiled/tiled) faults with hipErrorLaunchFailure; the CPU VAE ran the
++    full pipeline fault-free. Route encode/decode through the CPU and bring the
++    results back to `out_device` (or leave on CPU when out_device is cpu)."""
++    orig_enc, orig_dec = vae.encode, vae.decode
++    # diffusers tiling: caps VAE convs at 512px tiles / 0.25 overlap. Without it the
++    # untiled fp32 CPU VAE at 2560x1696 took ~40 min and ~14 GB RSS (measured
++    # 2026-12-10); tiled it is minutes with bounded memory.
++    if hasattr(vae, "enable_tiling"):
++        try:
++            vae.enable_tiling()
++        except Exception:
++            pass
++
++    def _mv(o, device):
++        if torch.is_tensor(o):
++            return o.to(device)
++        if isinstance(o, (list, tuple)):
++            return type(o)(_mv(x, device) for x in o)
++        if hasattr(o, "__dict__") and not isinstance(o, (str, bytes)):
++            for k, v in list(o.__dict__.items()):
++                setattr(o, k, _mv(v, device))
++        return o
++
++    def enc(*a, **kw):
++        if next(vae.parameters()).device.type != "cpu":
++            vae.to("cpu")
++        a = tuple(x.to("cpu") if torch.is_tensor(x) else x for x in a)
++        kw = {k: (v.to("cpu") if torch.is_tensor(v) else v) for k, v in kw.items()}
++        prev = torch.get_num_threads()
++        torch.set_num_threads(max(1, (os.cpu_count() or 4) - 1))
++        try:
++            return _mv(orig_enc(*a, **kw), out_device)
++        finally:
++            torch.set_num_threads(prev)
++
++    def dec(*a, **kw):
++        if next(vae.parameters()).device.type != "cpu":
++            vae.to("cpu")
++        a = tuple(x.to("cpu") if torch.is_tensor(x) else x for x in a)
++        kw = {k: (v.to("cpu") if torch.is_tensor(v) else v) for k, v in kw.items()}
++        prev = torch.get_num_threads()
++        torch.set_num_threads(max(1, (os.cpu_count() or 4) - 1))
++        try:
++            # dec must return on out_device: InvSR's ImageSpliter allocates its
++            # accumulator on DEVICE (sample_func does image_bchw.to(DEVICE)) and
++            # does im_res += pch*weight — a CPU decode result faults there.
++            # The MIOpen-hang risk instead is handled in util_color_fix, which
++            # now runs the full-res wavelet on CPU (see patch there, 2026-12-10).
++            return _mv(orig_dec(*a, **kw), out_device)
++        finally:
++            torch.set_num_threads(prev)
++
++    vae.encode, vae.decode = enc, dec
++    vae._cpu_bounce = True
++    return vae
++
++
+ class LoadInvSRModels:
+     @classmethod
+     def INPUT_TYPES(s):
+@@ -106,6 +235,9 @@
+         configs["sd_pipe"]["params"]["torch_dtype"] = dtype
+         base_sampler = BaseSampler(configs)
+ 
++        # gfx1030: make the noise predictor fp32-safe before any inference
++        _force_noise_predictor_fp32(base_sampler.sd_pipe.start_noise_predictor)
++
+         return ((base_sampler, invsr_model),)
+ 
+ class InvSRSampler:
+@@ -167,12 +299,61 @@
+         base_sampler.configs = configs
+         base_sampler.setup_seed(seed)
+ 
++        # gfx1030: diffusers' SD-turbo VAE decoder deterministically faults the GPU
++        # at 1024x1024 (hipErrorLaunchFailure inside a decoder conv; reproducible
++        # standalone, with and without MIOPEN_FIND_MODE=3). ComfyUI's own VAE
++        # implementation handles 1024-1536px decodes on this GPU all day, so wrap
++        # the pipeline's VAE with a comfy.sd.VAE shim on the GPU.
++        # PA_INVSR_VAE=cpu  -> run the diffusers VAE on the CPU instead (slow)
++        # PA_INVSR_VAE=diffusers -> leave the diffusers VAE on the GPU (crashes)
++        _vae_mode = os.environ.get("PA_INVSR_VAE", "cpu")
++        _vae = base_sampler.sd_pipe.vae
++        if _vae_mode == "comfy" and not getattr(_vae, "_comfy_shim", False):
++            import comfy.sd as _csd
++            import comfy.utils as _cut
++            _vae_sd = _cut.load_torch_file(os.path.join(
++                get_folder_paths("vae")[0], "sd_turbo_vae.safetensors"))
++            _cvae = _csd.VAE(sd=_vae_sd, device=mm.get_torch_device(), dtype=torch.float16)
++
++            class _LatentDist:
++                # comfy.sd.VAE.encode() already returns a sampled 4-channel latent
++                def __init__(self, lat):
++                    self.parameters = lat
++                def sample(self, generator=None):
++                    return self.parameters
++                def mode(self):
++                    return self.parameters
++
++            class _EncOut:
++                def __init__(self, mean):
++                    self.latent_dist = _LatentDist(mean)
++
++            def enc(*a, **kw):
++                img = a[0] if a else kw["sample"]
++                px = img.float().permute(0, 2, 3, 1).mul(0.5).add(0.5).clamp(0, 1)
++                # Encode tiles are in image pixels; leave encode settings unchanged.
++                # The separate decode path below uses latent-space tile sizes.
++                lat = _cvae.encode_tiled(px, tile_x=512, tile_y=512, overlap=64)
++                lat = lat.to(device=mm.get_torch_device(), dtype=img.dtype)
++                return _EncOut(lat)
++            def dec(*a, **kw):
++                lat = a[0] if a else kw["sample"]
++                # Decode tiles are in latent coordinates (SD-turbo: 8x upscale).
++                # ComfyUI also uses 2x/half aspect-ratio passes: max side 64 latent = 512px.
++                px = _cvae.decode_tiled(lat.float(), tile_x=32, tile_y=32, overlap=8)
++                px = px.to(device=mm.get_torch_device(), dtype=lat.dtype)   # (B,H,W,C) 0..1
++                img = px.permute(0, 3, 1, 2).mul(2).sub(1)
++                return (img,)
++            _vae.encode, _vae.decode = enc, dec
++            _vae._comfy_shim = True
++        elif _vae_mode == "cpu" and not getattr(_vae, "_cpu_bounce", False):
++            attach_cpu_vae_shim(_vae, mm.get_torch_device())
++
+         # the pipe may have been offloaded by a previous run with keep_model_loaded disabled
+         device = mm.get_torch_device()
+         base_sampler.sd_pipe.to(device)
+         base_sampler.sd_pipe.start_noise_predictor.to(device)
+         sampler = InvSamplerSR(base_sampler)
+-
+         images_bchw = images.permute(0,3,1,2)
+         og_h, og_w = images_bchw.shape[2:]
+ 
+@@ -192,7 +373,8 @@
+         pbar = ProgressBar(len(batches))
+ 
+         for batch in batches:
+-            result = sampler.inference(image_bchw=batch)
++            with fable_sdpa_scoped():
++                result = sampler.inference(image_bchw=batch)
+             results.append(torch.from_numpy(result))
+             pbar.update(1)
+             
