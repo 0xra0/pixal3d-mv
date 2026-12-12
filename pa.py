@@ -66,6 +66,12 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         Scharr normal and intensity maps (deterministic, no seed);
                                                         run setup_pbrfusion4.sh once first, then restart ComfyUI.
                                                         -> output/PBRFusion4/<name>_<kind>.png (5 files)
+  pa.py skintokens <name> <mesh.glb> [--seed N] [--num-beams N] [--top-k N] [--top-p F] [--temperature F]
+                                                        [--repetition-penalty F] [--use-skeleton] [--bones NAME]
+                                                        [--postprocess] [--style NAME] [--checkpoint NAME]
+                                                        SkinTokens/TokenRig: character mesh -> predicted skeleton +
+                                                        skin weights -> rigged GLB; run setup_skintokens.sh once first,
+                                                        then restart ComfyUI. -> output/SkinTokens/<name>.glb
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -1060,6 +1066,61 @@ MOGE_MESH_NODES = ("6", "7")
 # The node emits five images in this order; SaveImage nodes 3..7 mirror the indices.
 PBRFUSION4_KINDS = ("depth", "depth_filtered", "normal", "normal_scharr", "intensity")
 
+SKINTOKENS_DEFAULT_MODEL = "skintokens_bf16.safetensors"
+SKINTOKENS_BONE_NAMES = ("articulated", "mixamo", "ue5", "vroid")
+SKINTOKENS_STYLES = ("articulation", "vroid", "rignet")
+
+
+def skintokens(name, mesh, seed=0, num_beams=10, top_k=5, top_p=0.95, temperature=1.0,
+               repetition_penalty=2.0, use_skeleton=False, bone_names="articulated",
+               postprocess=False, skeleton_style="articulation", model=SKINTOKENS_DEFAULT_MODEL):
+    """SkinTokens/TokenRig auto-rigging: mesh -> rigged GLB -> output/SkinTokens/<name>.glb.
+
+    Aero-Ex's dependency-free ComfyUI port predicts a skeleton and per-vertex skin weights
+    from a character mesh with Qwen3-0.6B + a SkinTokens FSQ VAE. glTF input keeps its
+    materials, textures and node hierarchy; only bones/skin are added. Run setup_skintokens.sh
+    once first and restart ComfyUI. See dev/SKINTOKENS_ROCM.md.
+    """
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    if bone_names not in SKINTOKENS_BONE_NAMES:
+        sys.exit(f"unknown bone_names {bone_names!r}; choose from {', '.join(SKINTOKENS_BONE_NAMES)}")
+    if skeleton_style not in SKINTOKENS_STYLES:
+        sys.exit(f"unknown skeleton_style {skeleton_style!r}; choose from {', '.join(SKINTOKENS_STYLES)}")
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI-SkinTokens")
+    if not os.path.isdir(pack):
+        sys.exit("no SkinTokens node pack - run setup_skintokens.sh once first, then restart ComfyUI")
+    if not os.path.isfile(os.path.join(COMFY, "models", "checkpoints", model)):
+        sys.exit(f"no SkinTokens checkpoint {model!r} - run setup_skintokens.sh once first")
+    dst = f"pa_{name}_skintokens_in.glb"
+    shutil.copy(mesh, os.path.join(COMFY, "input", "3d", dst))
+    p = wf("skintokens_rig.json")
+    p["1"]["inputs"]["model_file"] = f"3d/{dst}"
+    p["2"]["inputs"]["model_name"] = model
+    gen = p["3"]["inputs"]
+    gen["seed"] = int(seed) % (1 << 64)
+    gen["num_beams"] = int(num_beams)
+    gen["top_k"] = int(top_k)
+    gen["top_p"] = float(top_p)
+    gen["temperature"] = float(temperature)
+    gen["repetition_penalty"] = float(repetition_penalty)
+    gen["use_skeleton"] = bool(use_skeleton)
+    gen["bone_names"] = bone_names
+    gen["postprocess"] = bool(postprocess)
+    gen["skeleton_style"] = skeleton_style
+    p["4"]["inputs"]["filename_prefix"] = f"3d/skintokens_{name}"
+    print("  mesh:", mesh, f"[model {model}, seed {seed}, {num_beams} beams, bones {bone_names}, style {skeleton_style}]")
+    files = run(p, "skintokens")
+    produced = [f for f in files if f.lower().endswith(".glb")]
+    if not produced:
+        sys.exit("SkinTokens produced no GLB")
+    out_dir = os.path.join(HERE, "output", "SkinTokens")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.glb")
+    shutil.copy2(produced[-1], out)
+    print("  rigged mesh:", out)
+    return out
+
 
 def pbrfusion4(name, image, intensity_blend=0.30, opengl_normal=False, optimize=True,
                bilateral_d=10, bilateral_sigma_color=50.0, bilateral_sigma_space=50.0, scharr_scale_xy=1.0):
@@ -1344,6 +1405,7 @@ def check():
                 "loras/marigoldv2-depth-Log-stage2.safetensors",
                 "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
                 "pbrfusion4/PBRFusion4.safetensors",
+                "checkpoints/skintokens_bf16.safetensors",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_depth_realimg512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_normals_dummy512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_albedo_rgb_dummy512_prompt_embeds.pt"):
@@ -1585,7 +1647,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "pbrfusion4", "skintokens", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1715,6 +1777,18 @@ if __name__ == "__main__":
                    bilateral_sigma_color=float(mv("--sigma-color", 50.0)),
                    bilateral_sigma_space=float(mv("--sigma-space", 50.0)),
                    scharr_scale_xy=float(mv("--scharr", 1.0)))
+    elif cmd == "skintokens":
+        rest = a[3:]
+        def skv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        glb = next((x for x in rest if x.lower().endswith((".glb", ".gltf", ".obj", ".stl"))), a[2])
+        skintokens(name, glb, seed=int(skv("--seed", 0)), num_beams=int(skv("--num-beams", 10)),
+                   top_k=int(skv("--top-k", 5)), top_p=float(skv("--top-p", 0.95)),
+                   temperature=float(skv("--temperature", 1.0)),
+                   repetition_penalty=float(skv("--repetition-penalty", 2.0)),
+                   use_skeleton="--use-skeleton" in rest, bone_names=skv("--bones", "articulated"),
+                   postprocess="--postprocess" in rest, skeleton_style=skv("--style", "articulation"),
+                   model=skv("--checkpoint", SKINTOKENS_DEFAULT_MODEL))
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

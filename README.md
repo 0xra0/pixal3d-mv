@@ -335,6 +335,19 @@ $P pa.py pbrfusion4 tile tile_albedo.png --opengl --intensity-blend=0.5 --no-opt
 
 Result: `output/PBRFusion4/<name>_{depth,depth_filtered,normal,normal_scharr,intensity}.png`. Normals default to DirectX (green Y down); `--opengl` flips green for glTF/Blender. `--optimize` (on by default) caps inference at 1024 px and resizes back; `--no-optimize` processes at full resolution. `--bilateral-d`, `--sigma-color`, `--sigma-space` tune depth smoothing and `--scharr` scales the Scharr normal gradient. See `dev/PBRFUSION4_ROCM.md`.
 
+### SkinTokens automatic character rigging (local, ROCm)
+
+[SkinTokens / TokenRig](https://github.com/VAST-AI-Research/SkinTokens) predicts a complete skeleton plus per-vertex skinning weights from a single character mesh. This uses [Aero-Ex's dependency-free ComfyUI port](https://github.com/Aero-Ex/ComfyUI-SkinTokens), which runs on ComfyUI's own model code (no Blender, flash-attn, transformers or diffusers needed) and works on gfx1030:
+
+```bash
+$P ./setup_skintokens.sh                              # once: node pack + 1.09 GB checkpoint, then restart ComfyUI
+$P pa.py skintokens hero meshes/hero.glb              # rigged GLB, upstream defaults
+$P pa.py skintokens hero meshes/hero.glb --bones=mixamo --seed=42 --num-beams=10
+$P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existing bones, skin only
+```
+
+Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
+
 ### Validation
 
 ```bash

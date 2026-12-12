@@ -1,0 +1,44 @@
+--- a/skintokens/model.py
++++ b/skintokens/model.py
+@@ -193,11 +193,29 @@
+         rope = rope_table(MAX_LENGTH, device)
+         compile_allocations = comfy.model_prefetch.malloc_graph_enabled(device)
+         graphs = compile_allocations and not comfy.model_management.args.disable_cuda_graphs
++        # ComfyUI >=0.38 removed Llama2_.forward(freqs_cis=...): it now computes RoPE internally
++        # from position_ids via self.compute_freqs_cis(). rope_matrix(tensor) is an identity, so
++        # returning our precomputed bf16-rounded table keeps the upstream numerics exactly.
++        # Force zero-based position_ids: the core otherwise adds past_len to every token, which
++        # would double-count the position for the decode step (we slice `rope` by absolute index).
++        _orig_compute = llm.compute_freqs_cis
++        llm.compute_freqs_cis = lambda position_ids, dev, _r=rope: _r[:, :, position_ids[0, 0]:position_ids[0, -1] + 1]
++        try:
++            return self._generate_impl(prefix, start_tokens, num_beams, top_k, top_p, temperature,
++                                       repetition_penalty, seed, llm, embeds, length, rope,
++                                       compile_allocations, graphs)
++        finally:
++            llm.compute_freqs_cis = _orig_compute
++
++    def _generate_impl(self, prefix, start_tokens, num_beams, top_k, top_p, temperature,
++                       repetition_penalty, seed, llm, embeds, length, rope, compile_allocations, graphs):
++        device = prefix.device
+         state = {"caches": llm.init_kv_cache(1, length, device, self.dtype)}
+
+         def logits_fn(tokens, beam_idx):
+             if tokens is None:
+-                x, _, state["caches"] = llm(None, embeds=embeds, past_key_values=state["caches"], freqs_cis=rope[:, :, :length])
++                x, _, state["caches"] = llm(None, embeds=embeds, past_key_values=state["caches"],
++                                            position_ids=torch.arange(length, device=device)[None])
+                 if hasattr(llm.embed_tokens, "_v"):
+                     # prefill's transients can evict body pages and lower the VBAR watermark: let the decode fault them back
+                     comfy.model_management.reset_cast_buffers()
+@@ -232,7 +250,9 @@
+             embeds_step = llm.embed_tokens(tokens[:, None], out_dtype=self.dtype)
+             if compile_allocations:
+                 comfy.model_prefetch.malloc_graph_begin(device)
+-            x, _, state["caches"] = llm(None, embeds=embeds_step, past_key_values=caches, freqs_cis=rope[:, :, index:index + 1], decode_buffers=state["buffers"])
++            x, _, state["caches"] = llm(None, embeds=embeds_step, past_key_values=caches,
++                                        position_ids=torch.tensor([[index]], device=device),
++                                        decode_buffers=state["buffers"])
+             state["logits"].copy_(self.llm.logits(x)[:, -1])
+             del x
+             if compile_allocations:
