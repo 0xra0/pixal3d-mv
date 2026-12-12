@@ -56,6 +56,10 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         or albedo in one diffusion step. Uses the rig's Qwen-Image-Edit
                                                         GGUF + Qwen VAE; run setup_marigold.sh once first, then restart
                                                         ComfyUI. -> output/MarigoldV2/<name>.png
+  pa.py moge <name> <image.png> [--mode depth_colored|depth|normal|mask|mesh] [--checkpoint NAME]
+                                                        MoGe monocular geometry (ComfyUI native nodes): one image ->
+                                                        colored/raw depth, normal, mask preview, or a textured GLB;
+                                                        run setup_moge.sh once first. -> output/MoGe/<name>.png|.glb
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -1042,6 +1046,65 @@ MARIGOLD_EMBED_PREFIX = {"depth": "qwen_edit_2509_qwen_depth_realimg512",
                          "albedo": "qwen_edit_2509_qwen_albedo_rgb_dummy512"}
 
 
+MOGE_DEFAULT_MODEL = "moge_2_vitl_normal_fp16.safetensors"
+MOGE_RENDER_MODES = ("depth_colored", "depth", "normal", "mask")
+MOGE_RENDER_NODES = ("4", "5")
+MOGE_MESH_NODES = ("6", "7")
+
+
+def moge(name, image, mode="depth_colored", model=MOGE_DEFAULT_MODEL, resolution=9, fov=0.0,
+         batch_size=1, decimation=1, threshold=0.04, texture=True):
+    """MoGe monocular geometry (native ComfyUI nodes) -> output/MoGe/<name>.png or .glb.
+
+    One image -> geometry packet -> either a rendered depth/normal/mask preview or a
+    triangulated textured mesh. Run setup_moge.sh once first to fetch the weights.
+    See dev/MOGE_ROCM.md.
+    """
+    mode = mode.lower()
+    mesh = mode == "mesh"
+    if not mesh and mode not in MOGE_RENDER_MODES:
+        sys.exit(f"unknown MoGe mode {mode!r}; choose from {', '.join(MOGE_RENDER_MODES)}, mesh")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    model_path = os.path.join(COMFY, "models", "geometry_estimation", model)
+    if not os.path.isfile(model_path):
+        sys.exit(f"no MoGe checkpoint {model!r} - run setup_moge.sh once first")
+    dst = f"pa_{name}_moge_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("moge_geometry.json")
+    p["1"]["inputs"]["image"] = dst
+    p["2"]["inputs"]["model_name"] = model
+    p["3"]["inputs"]["resolution_level"] = int(resolution)
+    p["3"]["inputs"]["fov_x_degrees"] = float(fov)
+    p["3"]["inputs"]["batch_size"] = int(batch_size)
+    if mesh:
+        p["6"]["inputs"]["decimation"] = int(decimation)
+        p["6"]["inputs"]["discontinuity_threshold"] = float(threshold)
+        p["6"]["inputs"]["texture"] = bool(texture)
+        p["7"]["inputs"]["filename_prefix"] = f"MoGe/{name}"
+        for nid in MOGE_RENDER_NODES:
+            del p[nid]
+        ext = ".glb"
+    else:
+        p["4"]["inputs"]["output"] = "normal_opengl" if mode == "normal" else mode
+        p["5"]["inputs"]["filename_prefix"] = f"MoGe/{name}"
+        for nid in MOGE_MESH_NODES:
+            del p[nid]
+        ext = ".png"
+    detail = f"mesh, decimation {decimation}" if mesh else f"{mode}, resolution {resolution}"
+    print("  image:", image, f"[model {model}, {detail}]")
+    files = run(p, "moge")
+    produced = [f for f in files if f.lower().endswith(ext)]
+    if not produced:
+        sys.exit(f"MoGe produced no {ext.lstrip('.').upper()}")
+    out_dir = os.path.join(HERE, "output", "MoGe")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}{ext}")
+    shutil.copy2(produced[-1], out)
+    print("  image:" if not mesh else "  mesh:", out)
+    return out
+
+
 def marigold(name, image, modality="depth", depth_checkpoint=MARIGOLD_DEFAULT_DEPTH,
              max_side=1024, seed=2025, lora=None, unet=None, vae=None):
     """Marigold V2 single-step depth/normals/albedo -> output/MarigoldV2/<name>.png.
@@ -1220,6 +1283,7 @@ def check():
                 "checkpoints/sam3.1_multiplex_fp16.safetensors",
                 "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors",
                 "loras/marigoldv2-depth-Log-stage2.safetensors",
+                "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_depth_realimg512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_normals_dummy512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_albedo_rgb_dummy512_prompt_embeds.pt"):
@@ -1461,7 +1525,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1567,6 +1631,20 @@ if __name__ == "__main__":
         unet = next((x.split("=", 1)[1] for x in rest if x.startswith("--unet=")), None)
         vae = next((x.split("=", 1)[1] for x in rest if x.startswith("--vae=")), None)
         marigold(name, a[2], modality, checkpoint, max_side, seed, lora, unet, vae)
+    elif cmd == "moge":
+        rest = a[3:]
+        def mv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        mode = mv("--mode", "depth_colored")
+        checkpoint = mv("--checkpoint", MOGE_DEFAULT_MODEL)
+        resolution = int(mv("--resolution", 9))
+        fov = float(mv("--fov", 0.0))
+        batch_size = int(mv("--batch-size", 1))
+        decimation = int(mv("--decimation", 1))
+        threshold = float(mv("--threshold", 0.04))
+        texture = mv("--texture", "true").lower() != "false"
+        moge(name, a[2], mode, checkpoint, resolution, fov, batch_size,
+             decimation=decimation, threshold=threshold, texture=texture)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

@@ -310,6 +310,19 @@ $P pa.py marigold albedo photo.png --modality=albedo --checkpoint=Log-layered
 
 Result: `output/MarigoldV2/<name>.png`. Depth is affine-invariant and shown with `Spectral_r` (warm near, blue far); `--checkpoint` selects any of the seven released depth parameterizations. See `dev/MARIGOLDV2_ROCM.md` for the workflow graph, flags and limitations.
 
+### MoGe monocular geometry (native ComfyUI nodes, ROCm)
+
+[MoGe](https://github.com/microsoft/moge) (CVPR'25) recovers depth, point maps and normals from a single photo. ComfyUI 0.38+ ships the nodes natively — only the [Comfy-Org weights](https://huggingface.co/Comfy-Org/MoGe) need downloading, no custom node pack:
+
+```bash
+$P ./setup_moge.sh                                  # once: MoGe checkpoints -> models/geometry_estimation/
+$P pa.py moge depthshot photo.png                   # colored depth preview (default)
+$P pa.py moge normalmap photo.png --mode=normal     # OpenGL-green normal map
+$P pa.py moge meshshot photo.png --mode=mesh --decimation=2
+```
+
+Result: `output/MoGe/<name>.png` for `depth_colored`/`depth`/`normal`/`mask`, or `output/MoGe/<name>.glb` for `mesh` (textured, from the predicted point map). Default checkpoint is MoGe-2 VitL (metric scale + normals); `--checkpoint` also accepts the MoGe-1, MoGe-3 VitL and ViTG weights (MoGe-3 is much slower). `--resolution 0..9` trades detail for speed, `--fov DEGREES` overrides the auto-recovered camera FOV, `--threshold` controls depth-discontinuity culling for meshing. See `dev/MOGE_ROCM.md` for details.
+
 ### Validation
 
 ```bash
