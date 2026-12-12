@@ -323,6 +323,18 @@ $P pa.py moge meshshot photo.png --mode=mesh --decimation=2
 
 Result: `output/MoGe/<name>.png` for `depth_colored`/`depth`/`normal`/`mask`, or `output/MoGe/<name>.glb` for `mesh` (textured, from the predicted point map). Default checkpoint is MoGe-2 VitL (metric scale + normals); `--checkpoint` also accepts the MoGe-1, MoGe-3 VitL and ViTG weights (MoGe-3 is much slower). `--resolution 0..9` trades detail for speed, `--fov DEGREES` overrides the auto-recovered camera FOV, `--threshold` controls depth-discontinuity culling for meshing. See `dev/MOGE_ROCM.md` for details.
 
+### PBRFusion4 baked-texture depth / normal maps (local, ROCm)
+
+[PBRFusion4](https://huggingface.co/NightRaven109/PBRFusion4) turns a baked texture into PBR maps with a single deterministic diffusion pass (no seed): [node pack](https://github.com/Night1099/COMFYUI-PBRFusion4). One command writes all five outputs:
+
+```bash
+$P ./setup_pbrfusion4.sh                             # once: node pack + ~4.1 GB checkpoint, then restart ComfyUI
+$P pa.py pbrfusion4 brick brick_albedo.png           # 5 PNGs, upstream defaults
+$P pa.py pbrfusion4 tile tile_albedo.png --opengl --intensity-blend=0.5 --no-optimize
+```
+
+Result: `output/PBRFusion4/<name>_{depth,depth_filtered,normal,normal_scharr,intensity}.png`. Normals default to DirectX (green Y down); `--opengl` flips green for glTF/Blender. `--optimize` (on by default) caps inference at 1024 px and resizes back; `--no-optimize` processes at full resolution. `--bilateral-d`, `--sigma-color`, `--sigma-space` tune depth smoothing and `--scharr` scales the Scharr normal gradient. See `dev/PBRFUSION4_ROCM.md`.
+
 ### Validation
 
 ```bash

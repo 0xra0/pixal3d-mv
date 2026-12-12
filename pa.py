@@ -60,6 +60,12 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         MoGe monocular geometry (ComfyUI native nodes): one image ->
                                                         colored/raw depth, normal, mask preview, or a textured GLB;
                                                         run setup_moge.sh once first. -> output/MoGe/<name>.png|.glb
+  pa.py pbrfusion4 <name> <image.png> [--intensity-blend F] [--opengl] [--no-optimize]
+                                                        [--bilateral-d N] [--sigma-color F] [--sigma-space F] [--scharr F]
+                                                        PBRFusion4: one baked texture -> depth, filtered depth, normal,
+                                                        Scharr normal and intensity maps (deterministic, no seed);
+                                                        run setup_pbrfusion4.sh once first, then restart ComfyUI.
+                                                        -> output/PBRFusion4/<name>_<kind>.png (5 files)
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -1051,6 +1057,59 @@ MOGE_RENDER_MODES = ("depth_colored", "depth", "normal", "mask")
 MOGE_RENDER_NODES = ("4", "5")
 MOGE_MESH_NODES = ("6", "7")
 
+# The node emits five images in this order; SaveImage nodes 3..7 mirror the indices.
+PBRFUSION4_KINDS = ("depth", "depth_filtered", "normal", "normal_scharr", "intensity")
+
+
+def pbrfusion4(name, image, intensity_blend=0.30, opengl_normal=False, optimize=True,
+               bilateral_d=10, bilateral_sigma_color=50.0, bilateral_sigma_space=50.0, scharr_scale_xy=1.0):
+    """PBRFusion4 baked-texture maps -> output/PBRFusion4/<name>_<kind>.png (5 images).
+
+    One image -> depth, bilateral-filtered depth, normal, Scharr normal and intensity maps.
+    Deterministic (no seed). Run setup_pbrfusion4.sh once first and restart ComfyUI.
+    See dev/PBRFUSION4_ROCM.md.
+    """
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    pack = os.path.join(COMFY, "custom_nodes", "COMFYUI-PBRFusion4")
+    if not os.path.isdir(pack):
+        sys.exit("no PBRFusion4 node pack - run setup_pbrfusion4.sh once first, then restart ComfyUI")
+    model = os.path.join(COMFY, "models", "pbrfusion4", "PBRFusion4.safetensors")
+    if not os.path.isfile(model):
+        sys.exit("no PBRFusion4 checkpoint - run setup_pbrfusion4.sh once first")
+    dst = f"pa_{name}_pbrfusion4_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("pbrfusion4_depth_normal.json")
+    p["1"]["inputs"]["image"] = dst
+    gen = p["2"]["inputs"]
+    gen["intensity_blend"] = float(intensity_blend)
+    gen["opengl_normal"] = bool(opengl_normal)
+    gen["optimize"] = bool(optimize)
+    gen["bilateral_d"] = int(bilateral_d)
+    gen["bilateral_sigma_color"] = float(bilateral_sigma_color)
+    gen["bilateral_sigma_space"] = float(bilateral_sigma_space)
+    gen["scharr_scale_xy"] = float(scharr_scale_xy)
+    for i, kind in enumerate(PBRFUSION4_KINDS):
+        p[str(3 + i)]["inputs"]["filename_prefix"] = f"PBRFusion4/{name}_{kind}"
+    print("  image:", image, f"[blend {intensity_blend}, {'OpenGL' if opengl_normal else 'DirectX'} normals, "
+          f"optimize {optimize}]")
+    files = run(p, "pbrfusion4")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("PBRFusion4 produced no PNG")
+    out_dir = os.path.join(HERE, "output", "PBRFusion4")
+    os.makedirs(out_dir, exist_ok=True)
+    out = []
+    for kind in PBRFUSION4_KINDS:
+        match = next((f for f in produced if os.path.basename(f).startswith(f"{name}_{kind}_")), None)
+        if match is None:
+            sys.exit(f"PBRFusion4 produced no {kind} map")
+        dest = os.path.join(out_dir, f"{name}_{kind}.png")
+        shutil.copy2(match, dest)
+        out.append(dest)
+    print("  images:", ", ".join(out))
+    return out
+
 
 def moge(name, image, mode="depth_colored", model=MOGE_DEFAULT_MODEL, resolution=9, fov=0.0,
          batch_size=1, decimation=1, threshold=0.04, texture=True):
@@ -1284,6 +1343,7 @@ def check():
                 "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors",
                 "loras/marigoldv2-depth-Log-stage2.safetensors",
                 "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+                "pbrfusion4/PBRFusion4.safetensors",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_depth_realimg512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_normals_dummy512_prompt_embeds.pt",
                 "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_albedo_rgb_dummy512_prompt_embeds.pt"):
@@ -1525,7 +1585,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "pbrfusion4", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1645,6 +1705,16 @@ if __name__ == "__main__":
         texture = mv("--texture", "true").lower() != "false"
         moge(name, a[2], mode, checkpoint, resolution, fov, batch_size,
              decimation=decimation, threshold=threshold, texture=texture)
+    elif cmd == "pbrfusion4":
+        rest = a[3:]
+        def mv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        pbrfusion4(name, a[2], intensity_blend=float(mv("--intensity-blend", 0.30)),
+                   opengl_normal="--opengl" in rest, optimize="--no-optimize" not in rest,
+                   bilateral_d=int(mv("--bilateral-d", 10)),
+                   bilateral_sigma_color=float(mv("--sigma-color", 50.0)),
+                   bilateral_sigma_space=float(mv("--sigma-space", 50.0)),
+                   scharr_scale_xy=float(mv("--scharr", 1.0)))
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

@@ -1,0 +1,56 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+  "2": {
+    "class_type": "AIXPOLY_PBRFusion4SimpleDepthAndNormalGenerator",
+    "inputs": {
+      "image": ["1", 0],
+      "intensity_blend": 0.30,
+      "opengl_normal": false,
+      "optimize": true,
+      "bilateral_d": 10,
+      "bilateral_sigma_color": 50.0,
+      "bilateral_sigma_space": 50.0,
+      "scharr_scale_xy": 1.0
+    }
+  },
+  "3": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 0],
+      "filename_prefix": "PBRFusion4/out_depth"
+    }
+  },
+  "4": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 1],
+      "filename_prefix": "PBRFusion4/out_depth_filtered"
+    }
+  },
+  "5": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 2],
+      "filename_prefix": "PBRFusion4/out_normal"
+    }
+  },
+  "6": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 3],
+      "filename_prefix": "PBRFusion4/out_normal_scharr"
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["2", 4],
+      "filename_prefix": "PBRFusion4/out_intensity"
+    }
+  }
+}
