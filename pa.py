@@ -51,6 +51,11 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         (FLUX.2 Klein + t2rgba adapter, native ComfyUI nodes);
                                                         run setup_alphaanything.sh once first, then restart ComfyUI.
                                                         -> output/AlphaAnything/<name>.png (RGBA)
+  pa.py marigold <name> <image.png> [--modality depth|normals|albedo] [--checkpoint NAME] [--max-side N] [--seed N]
+                                                        Marigold V2: one image -> depth (colormap), surface normals,
+                                                        or albedo in one diffusion step. Uses the rig's Qwen-Image-Edit
+                                                        GGUF + Qwen VAE; run setup_marigold.sh once first, then restart
+                                                        ComfyUI. -> output/MarigoldV2/<name>.png
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -1028,6 +1033,80 @@ def alpha(name, prompt, seed=None, size=1024, steps=4, adapter=ALPHA_DEFAULT_ADA
     return out
 
 
+# Marigold V2: released depth parameterizations whose values shrink with distance.
+MARIGOLD_DISPARITY = {"Disparity-base", "Disparity-layered"}
+MARIGOLD_MODALITIES = ("depth", "normals", "albedo")
+MARIGOLD_DEFAULT_DEPTH = "Log-stage2"
+MARIGOLD_EMBED_PREFIX = {"depth": "qwen_edit_2509_qwen_depth_realimg512",
+                         "normals": "qwen_edit_2509_qwen_normals_dummy512",
+                         "albedo": "qwen_edit_2509_qwen_albedo_rgb_dummy512"}
+
+
+def marigold(name, image, modality="depth", depth_checkpoint=MARIGOLD_DEFAULT_DEPTH,
+             max_side=1024, seed=2025, lora=None, unet=None, vae=None):
+    """Marigold V2 single-step depth/normals/albedo -> output/MarigoldV2/<name>.png.
+
+    Frozen Qwen-Image-Edit GGUF DiT + a modality LoRA with its fine-tuned VAE decoder;
+    the LoRA checkpoint stands in for the text encoder through precomputed prompt embeddings.
+    Run setup_marigold.sh once first and restart ComfyUI. See dev/MARIGOLDV2_ROCM.md.
+    """
+    modality = modality.lower()
+    if modality not in MARIGOLD_MODALITIES:
+        sys.exit(f"unknown Marigold modality {modality!r}; choose from {', '.join(MARIGOLD_MODALITIES)}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if modality == "depth" and lora is None:
+        lora = f"marigoldv2-depth-{depth_checkpoint}.safetensors"
+    elif lora is None:
+        lora = f"marigoldv2-{modality}.safetensors"
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI-Marigold-v2")
+    if not os.path.isdir(pack):
+        sys.exit("no Marigold V2 node pack - run setup_marigold.sh once first, then restart ComfyUI")
+    lora_path = os.path.join(COMFY, "models", "loras", lora)
+    if not os.path.isfile(lora_path):
+        sys.exit(f"no Marigold LoRA {lora!r} - run setup_marigold.sh once first")
+    embed_dir = os.path.join(COMFY, "models", "marigold-v2", "Marigold-V2", "qwen_text_embeddings")
+    prefix = MARIGOLD_EMBED_PREFIX[modality]
+    if not all(os.path.isfile(os.path.join(embed_dir, f"{prefix}_prompt_{suffix}.pt"))
+               for suffix in ("embeds", "mask")):
+        sys.exit(f"no Marigold prompt embeddings for {modality} - run setup_marigold.sh once first")
+    dst = f"pa_{name}_marigold_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("marigold_v2_predict.json")
+    p["1"]["inputs"]["image"] = dst
+    if unet:
+        p["2"]["inputs"]["unet_name"] = unet
+    if vae:
+        p["3"]["inputs"]["vae_name"] = vae
+    p["4"]["inputs"]["lora_name"] = lora
+    p["4"]["inputs"]["modality"] = modality
+    p["4"]["inputs"]["depth_parameterization"] = ("disparity" if depth_checkpoint in MARIGOLD_DISPARITY
+                                                   else "log_or_linear")
+    p["5"]["inputs"]["max_side"] = int(max_side)
+    p["5"]["inputs"]["encoder_seed"] = int(seed)
+    if modality == "depth":
+        p["7"]["inputs"]["images"] = ["6", 0]  # raw depth -> Spectral_r colormap
+    else:
+        # Predict's `image` is already the normals/albedo visualization; the colorizer
+        # rejects non-depth raw predictions.
+        for nid in ("6",):
+            del p[nid]
+        p["7"]["inputs"]["images"] = ["5", 0]
+    p["7"]["inputs"]["filename_prefix"] = f"MarigoldV2/{name}"
+    print("  image:", image, f"[{modality}/{depth_checkpoint if modality == 'depth' else modality}, "
+          f"max_side {max_side}, seed {seed}]")
+    files = run(p, "marigold")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("Marigold V2 produced no PNG")
+    out_dir = os.path.join(HERE, "output", "MarigoldV2")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    print("  image:", out)
+    return out
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -1139,7 +1218,11 @@ def check():
                 "loras/ultratex_flux2_mr.safetensors", "ultratex/ultratex_flux2_decoder.pt",
                 "background_removal/birefnet.safetensors", "background_removal/isnet-general-use.onnx",
                 "checkpoints/sam3.1_multiplex_fp16.safetensors",
-                "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors"):
+                "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors",
+                "loras/marigoldv2-depth-Log-stage2.safetensors",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_depth_realimg512_prompt_embeds.pt",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_normals_dummy512_prompt_embeds.pt",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_albedo_rgb_dummy512_prompt_embeds.pt"):
         # same two places setup_models.sh accepts: models/<type>/ and the models/unet/ fallback
         ok = any(os.path.exists(os.path.join(M, d, rel)) for d in ("", "unet"))
         print(("ok   " if ok else "MISSING ") + rel)
@@ -1377,8 +1460,8 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha", "parts",
-                             "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
+                             "marigold", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1473,6 +1556,17 @@ if __name__ == "__main__":
         steps = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--steps=")), 4))
         seed = next((x for x in rest if x.isdigit() and not x.startswith("--")), None)
         alpha(name, a[2], seed, size, steps, adapter)
+    elif cmd == "marigold":
+        rest = a[3:]
+        value_flags = {"--modality", "--checkpoint", "--max-side", "--seed", "--lora", "--unet", "--vae"}
+        modality = next((x.split("=", 1)[1] for x in rest if x.startswith("--modality=")), "depth")
+        checkpoint = next((x.split("=", 1)[1] for x in rest if x.startswith("--checkpoint=")), MARIGOLD_DEFAULT_DEPTH)
+        max_side = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--max-side=")), 1024))
+        seed = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--seed=")), 2025))
+        lora = next((x.split("=", 1)[1] for x in rest if x.startswith("--lora=")), None)
+        unet = next((x.split("=", 1)[1] for x in rest if x.startswith("--unet=")), None)
+        vae = next((x.split("=", 1)[1] for x in rest if x.startswith("--vae=")), None)
+        marigold(name, a[2], modality, checkpoint, max_side, seed, lora, unet, vae)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

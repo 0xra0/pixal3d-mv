@@ -297,6 +297,19 @@ $P pa.py alpha relic "an ornate bronze astrolabe, isolated on a transparent back
 
 Result: `output/AlphaAnything/<name>.png` (RGBA). Runs on the rig's existing FLUX.2 Klein Q8_0 GGUF, Qwen3-8B text encoder and Flux2 VAE — no other downloads. See `dev/ALPHAANYTHING_ROCM.md` for the workflow graph, flags and limitations.
 
+### Marigold V2 depth / normals / albedo (local, ROCm)
+
+[Marigold V2](https://github.com/huawei-bayerlab/marigold-v2) predicts depth, surface normals or albedo from a single image in one diffusion step, using [visualbruno's native ComfyUI nodes](https://github.com/visualbruno/ComfyUI-Marigold-v2) on the rig's existing Qwen-Image-Edit GGUF and Qwen VAE:
+
+```bash
+$P ./setup_marigold.sh                              # once: nodes + depth LoRA + prompt embeddings, then restart ComfyUI
+$P pa.py marigold depthshot photo.png
+$P pa.py marigold normalmap photo.png --modality=normals --max-side=768
+$P pa.py marigold albedo photo.png --modality=albedo --checkpoint=Log-layered
+```
+
+Result: `output/MarigoldV2/<name>.png`. Depth is affine-invariant and shown with `Spectral_r` (warm near, blue far); `--checkpoint` selects any of the seven released depth parameterizations. See `dev/MARIGOLDV2_ROCM.md` for the workflow graph, flags and limitations.
+
 ### Validation
 
 ```bash
