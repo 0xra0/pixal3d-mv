@@ -261,6 +261,42 @@ $P pa.py upscale lantern render.png x4 --creativity 4    # 4 = default strength;
 
 One-time setup: `kandinsky_image_sr_2.0_fp8.safetensors` (4 GB) into `models/diffusion_models/`, FLUX.1 VAE as `models/vae/flux1_vae.safetensors` (see `dev/KANDINSR_ROCM.md` for the ungated source). x2/creativity-0 is pixel-faithful (+0.23 dB over bicubic measured); deep x4 invents detail by design. ~70 s per 1024-tile run.
 
+### Ideogram 4.6 GGUF text-to-image (local, ROCm)
+
+[Ideogram 4.6 Dev](https://huggingface.co/realrebelai/Ideogram-4.6-Dev_GGUFs) GGUF text-to-image runs locally on the RX 6800 — single-pass generation with the rig's Qwen3-VL-8B text encoder and Flux2 VAE, no API key needed:
+
+```bash
+$P ./setup_ideogram.sh                                  # once: GGUF + ComfyUI-GGUF arch patch, then restart ComfyUI
+$P pa.py ideo lantern "a glowing paper lantern on a wooden table, cinematic"
+$P pa.py ideo poster "a vintage travel poster" 42 --preset quality --size 1024
+```
+
+Result: `output/Ideogram46/<name>.png`. Presets: `turbo` (12 steps, default), `default` (20), `quality` (48); structured JSON prompts supported. One-time setup downloads the 11.7 GB Q8_0 GGUF (best quality; override with `IDEOGRAM_QUANT=...` for smaller quants) and adds `"ideogram"` to ComfyUI-GGUF's architecture allowlist — see `dev/IDEOGRAM46_ROCM.md` for details and the required text-encoder/VAE files.
+
+### SAM 3.1 open-vocabulary segmentation (local, ROCm)
+
+[SAM 3.1](https://huggingface.co/Comfy-Org/sam3.1) segments objects in an image from a short text phrase ("guitar", "cake:2, window:4") using ComfyUI's built-in SAM3 nodes — no custom node pack. One-time setup downloads the 1.75 GB fp16 checkpoint, then restart ComfyUI:
+
+```bash
+$P ./setup_sam31.sh                                      # once: checkpoint -> models/checkpoints/, then restart ComfyUI
+$P pa.py sam31 guitar path/to/photo.jpg "guitar"
+$P pa.py sam31 cakes path/to/photo.jpg "cake:2, window:4" --threshold=0.6 --refine=3
+```
+
+Result: `input/<name>_sam31.png` (RGBA, original image with everything except the detected object made transparent). The 32-token CLIP prompt accepts comma-separated subjects with `:N` to cap detections per subject. See `dev/SAM31_ROCM.md` for the workflow graph, flags and limitations.
+
+### AlphaAnything text-to-RGBA (local, ROCm)
+
+[AlphaAnything](https://huggingface.co/WLuLi/AlphaAnything) generates a single transparent RGBA layer from a text prompt, using [supElement's native ComfyUI nodes](https://github.com/supElement/ComfyUI_Alpha_Anything) and the FLUX.2 Klein `t2rgba` adapter. One-time setup clones the node pack and downloads the ~495 MB adapter; restart ComfyUI after it finishes:
+
+```bash
+$P ./setup_alphaanything.sh                              # once: node pack + adapter, then restart ComfyUI
+$P pa.py alpha butterfly "A delicate glass butterfly with translucent wings, isolated on a transparent background."
+$P pa.py alpha relic "an ornate bronze astrolabe, isolated on a transparent background" 42 --size 768 --steps 8
+```
+
+Result: `output/AlphaAnything/<name>.png` (RGBA). Runs on the rig's existing FLUX.2 Klein Q8_0 GGUF, Qwen3-8B text encoder and Flux2 VAE — no other downloads. See `dev/ALPHAANYTHING_ROCM.md` for the workflow graph, flags and limitations.
+
 ### Validation
 
 ```bash

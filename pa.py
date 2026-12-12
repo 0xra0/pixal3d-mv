@@ -35,6 +35,22 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         Kandinsky ImageSR 2.0 one-step diffusion SR (works on
                                                         gfx1030; creativity 0 = closest to input)
                                                         -> output/KandinskySR/<name>_sr_<factor>.png
+  pa.py ideo <name> "<prompt>" [seed] [--preset turbo|default|quality] [--size N] [--steps N]
+                                                        Ideogram 4.6 GGUF text-to-image (local, ROCm; single-pass,
+                                                        Qwen3-VL-8B text encoder, Flux2 VAE; run setup_ideogram.sh
+                                                        once first). Structured JSON prompts supported.
+                                                        -> output/Ideogram46/<name>.png
+  pa.py sam31 <name> <image.png> "<object>" [--threshold N] [--refine N] [--ckpt NAME]
+                                                        SAM 3.1 open-vocabulary segmentation (ComfyUI native nodes):
+                                                        text prompt -> detected-object mask -> RGBA cutout on the
+                                                        original image; run setup_sam31.sh once first (1.75 GB
+                                                        checkpoint). Multi-object syntax: "cake:2, window:4".
+                                                        -> input/<name>_sam31.png (RGBA)
+  pa.py alpha <name> "<prompt>" [seed] [--size N] [--steps N] [--adapter NAME]
+                                                        AlphaAnything: text -> single transparent RGBA layer
+                                                        (FLUX.2 Klein + t2rgba adapter, native ComfyUI nodes);
+                                                        run setup_alphaanything.sh once first, then restart ComfyUI.
+                                                        -> output/AlphaAnything/<name>.png (RGBA)
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -888,6 +904,130 @@ def upscale(name, image=None, factor="x2", creativity=0, tile=1024, out_size=Non
     return out
 
 
+# Ideogram 4.6 samples tune mu with the resolution preset: Turbo 12 steps / mu 0.5,
+# Default 20 / mu 0.0, Quality 48 / mu 0.0 (from Rebel AI's published workflow).
+IDEOGRAM_PRESETS = {"turbo": (12, 0.5, 1.75), "default": (20, 0.0, 1.75), "quality": (48, 0.0, 1.5)}
+
+
+def ideo(name, prompt, seed=None, preset="turbo", width=1024, height=1024, steps=None, unet=None):
+    """Ideogram 4.6 GGUF text-to-image -> output/Ideogram46/<name>.png.
+
+    Local ROCm path: GGUF UNET + the rig's Qwen3-VL-8B text encoder + Flux2 VAE, single-pass
+    BasicGuider (CFG 1), Ideogram4Scheduler. Run setup_ideogram.sh once first. Structured JSON
+    prompts (Ideogram's caption format) are supported by passing a JSON string as `prompt`.
+    See dev/IDEOGRAM46_ROCM.md.
+    """
+    preset = preset.lower()
+    if preset not in IDEOGRAM_PRESETS:
+        sys.exit(f"unknown Ideogram preset {preset!r}; choose from {', '.join(IDEOGRAM_PRESETS)}")
+    p = wf("ideogram46_t2i.json")
+    p["4"]["inputs"]["text"] = prompt
+    p["7"]["inputs"]["noise_seed"] = new_seed(seed)
+    pst, mu, std = IDEOGRAM_PRESETS[preset]
+    p["10"]["inputs"]["steps"] = int(steps) if steps is not None else pst
+    p["10"]["inputs"]["mu"] = mu
+    p["10"]["inputs"]["std"] = std
+    for nid in ("9", "10"):
+        p[nid]["inputs"]["width"] = int(width)
+        p[nid]["inputs"]["height"] = int(height)
+    if unet:
+        p["1"]["inputs"]["unet_name"] = unet
+    p["13"]["inputs"]["filename_prefix"] = f"Ideogram46/{name}"
+    print("  prompt:", prompt[:120], f"[{preset}, {p['10']['inputs']['steps']} steps, {width}x{height}]")
+    files = run(p, "ideo")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("Ideogram produced no PNG")
+    out_dir = os.path.join(COMFY, "output", "Ideogram46")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    print("  image:", out)
+    return out
+
+
+def sam31(name, image, objects, threshold=0.5, refine=2, ckpt=None):
+    """SAM 3.1 open-vocabulary segmentation -> input/<name>_sam31.png (RGBA cutout on the original image).
+
+    Uses ComfyUI's native SAM3 nodes (v0.38+): CheckpointLoaderSimple auto-detects the SAM3.1
+    architecture, CLIPTextEncode embeds the object phrase (max 32 tokens; "obj:N" limits
+    detections), SAM3_Detect produces the mask, InvertMask + JoinImageWithAlpha apply it as
+    alpha. Run setup_sam31.sh once first. See dev/SAM31_ROCM.md.
+    """
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not os.path.isfile(os.path.join(COMFY, "models", "checkpoints", "sam3.1_multiplex_fp16.safetensors")):
+        sys.exit("no SAM 3.1 checkpoint - run setup_sam31.sh once first")
+    dst = f"pa_{name}_sam31_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("sam31_segment.json")
+    p["1"]["inputs"]["image"] = dst
+    p["3"]["inputs"]["text"] = objects
+    p["4"]["inputs"]["threshold"] = float(threshold)
+    p["4"]["inputs"]["refine_iterations"] = int(refine)
+    if ckpt:
+        p["2"]["inputs"]["ckpt_name"] = ckpt
+    p["7"]["inputs"]["filename_prefix"] = f"SAM31/{name}"
+    print("  image:", image, f"objects: {objects!r}, threshold {threshold}, refine {refine}")
+    files = run(p, "sam31")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("SAM 3.1 produced no PNG")
+    out = os.path.join(COMFY, "input", f"{name}_sam31.png")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")
+    if os.path.abspath(produced[-1]) != os.path.abspath(out):
+        shutil.move(produced[-1], out)
+    from PIL import Image as PImage
+    mode = PImage.open(out).mode
+    print("  segmented:", out, f"({mode})")
+    if mode != "RGBA":
+        print("  WARNING: output is not RGBA - check JoinImageWithAlpha")
+    return out
+
+
+ALPHA_DEFAULT_ADAPTER = "flux2_klein_base_9b_t2rgba"
+
+
+def alpha(name, prompt, seed=None, size=1024, steps=4, adapter=ALPHA_DEFAULT_ADAPTER):
+    """AlphaAnything text-to-RGBA -> output/AlphaAnything/<name>.png (single transparent layer).
+
+    Uses supElement's native ComfyUI nodes with WLuLi's t2rgba adapter on the rig's FLUX.2 Klein
+    GGUF, Flux2 VAE and Qwen3-8B text encoder. Run setup_alphaanything.sh once first and restart
+    ComfyUI so the new nodes register. See dev/ALPHAANYTHING_ROCM.md.
+    """
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI_Alpha_Anything")
+    if not os.path.isdir(pack):
+        sys.exit("no AlphaAnything node pack - run setup_alphaanything.sh once first, then restart ComfyUI")
+    adapter_dir = os.path.join(COMFY, "models", "alphaanything", adapter)
+    if not all(os.path.isfile(os.path.join(adapter_dir, f)) for f in
+               ("adapter_config.json", "pytorch_lora_weights.safetensors", "alpha_decoder.safetensors")):
+        sys.exit(f"no AlphaAnything adapter {adapter!r} - run setup_alphaanything.sh once first")
+    p = wf("alphaanything_t2rgba.json")
+    p["4"]["inputs"]["text"] = prompt
+    p["5"]["inputs"]["adapter"] = adapter
+    p["6"]["inputs"]["seed"] = new_seed(seed)
+    p["6"]["inputs"]["steps"] = int(steps)
+    p["9"]["inputs"]["width"] = int(size)
+    p["9"]["inputs"]["height"] = int(size)
+    p["8"]["inputs"]["filename_prefix"] = f"AlphaAnything/{name}"
+    print("  prompt:", prompt[:120], f"[{adapter}, {steps} steps, {size}x{size}]")
+    files = run(p, "alpha")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("AlphaAnything produced no PNG")
+    out_dir = os.path.join(COMFY, "output", "AlphaAnything")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    from PIL import Image as PImage
+    mode = PImage.open(out).mode
+    print("  image:", out, f"({mode})")
+    if mode != "RGBA":
+        print("  WARNING: output is not RGBA - check AlphaAnythingVaeDecode")
+    return out
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -997,7 +1137,9 @@ def check():
                 "text_encoders/Qwen3-VL-8B-Instruct-mmproj-F16.gguf", "diffusion_models/flux-2-klein-base-9b-Q8_0.gguf",
                 "text_encoders/Qwen3-8B-Q8_0.gguf", "vae/flux2-vae.safetensors", "loras/ultratex_flux2.safetensors",
                 "loras/ultratex_flux2_mr.safetensors", "ultratex/ultratex_flux2_decoder.pt",
-                "background_removal/birefnet.safetensors", "background_removal/isnet-general-use.onnx"):
+                "background_removal/birefnet.safetensors", "background_removal/isnet-general-use.onnx",
+                "checkpoints/sam3.1_multiplex_fp16.safetensors",
+                "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors"):
         # same two places setup_models.sh accepts: models/<type>/ and the models/unet/ fallback
         ok = any(os.path.exists(os.path.join(M, d, rel)) for d in ("", "unet"))
         print(("ok   " if ok else "MISSING ") + rel)
@@ -1235,7 +1377,8 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha", "parts",
+                             "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1306,6 +1449,30 @@ if __name__ == "__main__":
         creat = int(rest[rest.index("--creativity") + 1]) if "--creativity" in rest else 0
         tile = int(rest[rest.index("--tile") + 1]) if "--tile" in rest else 1024
         upscale(name, img, factor, creat, tile)
+    elif cmd == "ideo":
+        rest = a[2:]
+        prompt = a[2]
+        value_flags = {"--preset", "--size", "--steps", "--unet"}
+        seed = next((x for i, x in enumerate(rest) if x.isdigit() and
+                     (i == 0 or rest[i - 1] not in value_flags)), None)
+        preset = rest[rest.index("--preset") + 1] if "--preset" in rest else "turbo"
+        size = int(rest[rest.index("--size") + 1]) if "--size" in rest else 1024
+        steps = int(rest[rest.index("--steps") + 1]) if "--steps" in rest else None
+        unet = rest[rest.index("--unet") + 1] if "--unet" in rest else None
+        ideo(name, prompt, seed, preset, size, size, steps, unet)
+    elif cmd == "sam31":
+        rest = a[2:]
+        threshold = float(next((x.split("=", 1)[1] for x in rest if x.startswith("--threshold=")), 0.5))
+        refine = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--refine=")), 2))
+        ckpt = next((x.split("=", 1)[1] for x in rest if x.startswith("--ckpt=")), None)
+        sam31(name, a[2], a[3] if len(a) > 3 else "object", threshold, refine, ckpt)
+    elif cmd == "alpha":
+        rest = a[3:]
+        adapter = next((x.split("=", 1)[1] for x in rest if x.startswith("--adapter=")), ALPHA_DEFAULT_ADAPTER)
+        size = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--size=")), 1024))
+        steps = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--steps=")), 4))
+        seed = next((x for x in rest if x.isdigit() and not x.startswith("--")), None)
+        alpha(name, a[2], seed, size, steps, adapter)
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

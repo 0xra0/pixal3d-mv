@@ -1,0 +1,74 @@
+{
+  "1": {
+    "class_type": "UnetLoaderGGUF",
+    "inputs": {
+      "unet_name": "flux-2-klein-base-9b-Q8_0.gguf"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoaderGGUF",
+    "inputs": {
+      "clip_name": "Qwen3-8B-Q8_0.gguf",
+      "type": "flux2"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "clip": ["2", 0],
+      "text": "A delicate glass butterfly with translucent wings, isolated on a transparent background."
+    }
+  },
+  "5": {
+    "class_type": "AlphaAnythingLoRALoader",
+    "inputs": {
+      "adapter": "flux2_klein_base_9b_t2rgba",
+      "strength": 1.0,
+      "model": ["1", 0]
+    }
+  },
+  "6": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": ["5", 0],
+      "seed": 0,
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "positive": ["4", 0],
+      "negative": ["4", 0],
+      "latent_image": ["9", 0],
+      "denoise": 1.0
+    }
+  },
+  "7": {
+    "class_type": "AlphaAnythingVaeDecode",
+    "inputs": {
+      "samples": ["6", 0],
+      "vae": ["3", 0],
+      "alpha": ["5", 1]
+    }
+  },
+  "8": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["7", 0],
+      "filename_prefix": "AlphaAnything/out"
+    }
+  },
+  "9": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 1
+    }
+  }
+}
