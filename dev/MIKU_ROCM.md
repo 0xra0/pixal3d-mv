@@ -23,15 +23,19 @@ The script is idempotent and:
    requires). The compiled `.so` is cached in `TORCH_EXTENSIONS_DIR`, so the patch only needs
    to build once. The child process additionally gets `ROCM_HOME=/opt/rocm-10.2.0` and
    `PYTORCH_ROCM_ARCH=gfx1030`.
-3. Downloads the four MIKU LoRAs (albedo base, albedo turbo, PBR adapter, DINO linear head)
+3. Applies `dev/patches/miku_rocm_512.patch`: the 512px ROCm profile plus tiled VAE
+   decode (32 latent pixels / 256px output tiles, scoped to decode only). Without it a
+   single full-size fp16 decoder convolution resets gfx1030 after sampling. The patch also
+   sets `cfgs/miku_gfx1030.yaml` to 512px views / 1024px UV texture.
+4. Downloads the four MIKU LoRAs (albedo base, albedo turbo, PBR adapter, DINO linear head)
    from the project's [Google Drive folder](https://drive.google.com/drive/folders/1SQHBXVere9HeXhrnrn0aG-2BZ7t-kb7B)
    with `gdown`, into an isolated `downloads/` dir before copying into `checkpoints/`.
-4. Downloads the FLUX.2 Klein base-9B **Diffusers** snapshot from an ungated faithful mirror
+5. Downloads the FLUX.2 Klein base-9B **Diffusers** snapshot from an ungated faithful mirror
    (`Runware/BFL-FLUX.2-klein-base-9B`, overridable with `MIKU_BASE_REPO`) — the official
    `black-forest-labs/FLUX.2-klein-base-9B` repo is gated and this rig's HF token gets 403.
    `model_index.json` is checked to confirm `Flux2KleinPipeline` / `Flux2Transformer2DModel`
    / `Qwen3ForCausalLM`.
-5. Downloads DINOv2 ViT-L/14 with 4 registers (`showstarpro/dinov2_vitl14_reg4_pretrain`).
+6. Downloads DINOv2 ViT-L/14 with 4 registers (`showstarpro/dinov2_vitl14_reg4_pretrain`).
 
 Total weights ~20 GB. All Python deps are already in the ComfyUI env (the pinned versions in
 MIKU's `requirements.txt` differ slightly — notably diffusers 0.38 vs 0.37 — but the APIs
@@ -49,8 +53,8 @@ $P pa.py miku hero meshes/hero.glb ref.png --texture-size=1024 --albedo-only --m
 the MR adapter, `--mv-only` saves the six predicted views without UV baking, `--no-glb` skips
 GLB export. Other flags: `--seed`, `--steps`, `--pbr-steps`, `--pbr-mode pack|nonpack`,
 `--resolution`, `--render-size`, `--texture-size`, `--guidance`, `--prompt`.
-**On gfx1030 keep `--resolution` and `--render-size` at 256** (the defaults). 512px views
-repeatedly reset the GPU in VAE decode; the larger settings are accepted but unsafe.
+Views default to 512px with tiled VAE decode. `pa.py miku` refuses to run against a
+checkout without the setup patch, since 512px decode would reset gfx1030.
 
 Output lives in `output/Miku/<name>/`: `textured_mesh.obj`, `textured_mesh.glb` (plus a
 `<name>_pbr.glb` copy so a rerun doesn't destroy the last result), and
@@ -76,9 +80,9 @@ Output lives in `output/Miku/<name>/`: `textured_mesh.obj`, `textured_mesh.glb` 
   and the GPU hangs/resets with `hipErrorLaunchFailure` / `Empty code object path`.
   That flag alone is enough at 256px but **not** at 512px. The child shim runs every
   fp16 convolution with a >=256px spatial input in fp32 and casts the output back;
-  filtering by channel count/kernel size was not enough. Even so, 512px runs still
-  reset the GPU here (three attempts, all after sampling completed), so `pa.py miku`
-  defaults to 256px views and larger sizes are unsupported on this card.
+  filtering by channel count/kernel size was not enough. The actual 512px fix is the
+  tiled VAE decode from `dev/patches/miku_rocm_512.patch`: it bounds each decoder call
+  to a 256px tile instead of relying on the convolution shim alone.
 - The child shim also redirects the PBR stage's `enable_model_cpu_offload()` to
   `enable_sequential_cpu_offload()`. `pbr_offload: model` would move the whole ~16 GB
   Qwen3 text encoder to a 16 GB card in one call and OOM; sequential offload moves one
@@ -97,17 +101,20 @@ Output lives in `output/Miku/<name>/`: `textured_mesh.obj`, `textured_mesh.glb` 
 
 ## Verified on the rig (gfx1030)
 
-Bundled axe with the safe defaults (256px views, 1024px UV), seed 7, 1 albedo + 1 PBR
-step:
+Two complete runs on the bundled axe, seed 7:
 
-```bash
-$P pa.py miku axe dev/miku/MIKU/assets/axe/mesh.glb dev/miku/MIKU/assets/axe/image.png \
-    --seed=7 --steps=1 --pbr-steps=1
-```
+1. **512px (default profile, patched tiled VAE decode)**, 4 albedo + 4 PBR steps:
 
-Completed end-to-end with no GPU fault: albedo view generation, MR prediction, UV baking
-and GLB export. Peak CUDA memory **2.70 GiB**; albedo 190 s, PBR 380 s. Output in
-`output/Miku/axe/`: valid glTF 2.0 `textured_mesh.glb` / `axe_pbr.glb` (3.3 MB), OBJ/MTL,
-and 1024x1024 `axe_albedo.png`, `axe_roughness.png`, `axe_metallic.png`. 512px variants
-(4 steps, 512/512/1024) all crashed in VAE decode after sampling, despite
-`MIOPEN_FIND_MODE=3` and the fp32-conv shim — hence the 256px default.
+   ```bash
+   $P pa.py miku axe512 dev/miku/MIKU/assets/axe/mesh.glb dev/miku/MIKU/assets/axe/image.png \
+       --seed=7 --steps=4 --pbr-steps=4
+   ```
+
+   Completed with no GPU fault: albedo, MR, UV baking and GLB export; peak CUDA
+   memory **2.70 GiB**, PBR load 69 s, PBR stage 431 s. Output in `output/Miku/axe512/`:
+   valid glTF 2.0 `textured_mesh.glb` / `axe512_pbr.glb` (3.7 MB), OBJ/MTL and
+   1024x1024 `axe512_albedo.png`, `axe512_roughness.png`, `axe512_metallic.png`.
+2. **256px**, 1 albedo + 1 PBR step: also completed cleanly (peak 2.70 GiB, albedo
+   190 s, PBR 380 s), with maps in `output/Miku/axe/`.
+
+Before the tiled-decode patch, three 512px runs crashed in VAE decode after sampling.

@@ -359,7 +359,7 @@ $P pa.py miku hero meshes/hero.glb ref.png --seed=7 --pbr-mode=nonpack --texture
 $P pa.py miku hero meshes/hero.glb ref.png --turbo --albedo-only --mv-only
 ```
 
-Result: `output/Miku/<name>/` with `textured_mesh.obj`, `textured_mesh.glb`, `<name>_albedo.png`, `<name>_roughness.png`, `<name>_metallic.png`. In glTF, G = roughness and B = metallic. Views default to 256px: 512px VAE decode resets gfx1030, so larger `--resolution`/`--render-size` are unsafe here. `--turbo` uses the 4-step albedo adapter; `--albedo-only` skips the MR adapter; `--mv-only` saves the six predicted views without UV baking. The official FLUX.2 Klein 9B snapshot is gated, so setup uses a faithful ungated Diffusers mirror (`MIKU_BASE_REPO` to override). See `dev/MIKU_ROCM.md`.
+Result: `output/Miku/<name>/` with `textured_mesh.obj`, `textured_mesh.glb`, `<name>_albedo.png`, `<name>_roughness.png`, `<name>_metallic.png`. In glTF, G = roughness and B = metallic. Views default to 512px: `setup_miku.sh` applies the tiled VAE decode patch that prevents a MIOpen decoder convolution from resetting gfx1030. `--turbo` uses the 4-step albedo adapter; `--albedo-only` skips the MR adapter; `--mv-only` saves the six predicted views without UV baking. The official FLUX.2 Klein 9B snapshot is gated, so setup uses a faithful ungated Diffusers mirror (`MIKU_BASE_REPO` to override). See `dev/MIKU_ROCM.md`.
 
 ### Validation
 

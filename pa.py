@@ -73,7 +73,7 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                [--no-glb] [--turbo]
                                                MIKU (SIGGRAPH Asia 2026): reference image + mesh -> albedo/MR maps
                                                baked into a PBR GLB; standalone CUDA pipeline on ROCm, not ComfyUI.
-                                               Defaults to 256px views: larger sizes reset the GPU in VAE decode.
+                                               Defaults to 512px views with tiled VAE decode (setup_miku.sh patch).
                                                Run setup_miku.sh once first. -> output/Miku/<name>/
   pa.py skintokens <name> <mesh.glb> [--seed N] [--num-beams N] [--top-k N] [--top-p F] [--temperature F]
                                                         [--repetition-penalty F] [--use-skeleton] [--bones NAME]
@@ -1304,7 +1304,7 @@ MIKU_PBR_MODES = ("pack", "nonpack")
 
 
 def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
-         resolution=256, render_size=256, texture_size=1024, guidance=None,
+         resolution=512, render_size=512, texture_size=1024, guidance=None,
          prompt=None, albedo_only=False, mv_only=False, no_glb=False, turbo=False,
          offload="sequential", config=None):
     """MIKU PBR generation: reference image + mesh -> UV albedo/MR maps baked into a PBR GLB.
@@ -1314,9 +1314,8 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
     This runs its own infer_miku.py in the ComfyUI env with the ROCm HIP kernel fixes from
     setup_miku.sh, then copies the GLB and the albedo/roughness/metallic maps into
     output/Miku/<name>/. See dev/MIKU_ROCM.md. Run setup_miku.sh once first.
-    Views default to 256px: 512px VAE decode faults MIOpen and resets gfx1030 (even with
-    MIOPEN_FIND_MODE=3 and the fp32-conv shim). Larger --resolution/--render-size is at
-    the caller's risk.
+    Views default to 512px. Setup applies the tiled VAE decode patch (32 latent pixels /
+    256px output): a single full-size fp16 decoder convolution resets gfx1030 here.
     """
     if not os.path.isfile(mesh):
         sys.exit(f"no such mesh: {mesh}")
@@ -1328,6 +1327,8 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
         sys.exit(f"unknown pbr_mode {pbr_mode!r}; choose from {', '.join(MIKU_PBR_MODES)}")
     if not os.path.isdir(MIKU_REPO):
         sys.exit("no MIKU checkout - run setup_miku.sh once first")
+    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
+        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
     runner = os.path.join(MIKU_REPO, "infer_miku.py")
     if not os.path.isfile(runner):
         sys.exit(f"missing {runner} - rerun setup_miku.sh")
@@ -1920,7 +1921,7 @@ if __name__ == "__main__":
             return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
         miku(name, a[2], a[3], seed=int(mkv("--seed", 0)), steps=int(mkv("--steps", 10)),
              pbr_steps=int(mkv("--pbr-steps", 20)), pbr_mode=mkv("--pbr-mode", "pack"),
-             resolution=int(mkv("--resolution", 256)), render_size=int(mkv("--render-size", 256)),
+             resolution=int(mkv("--resolution", 512)), render_size=int(mkv("--render-size", 512)),
              texture_size=int(mkv("--texture-size", 1024)),
              guidance=float(mkv("--guidance", "2.0")) if any(x.startswith("--guidance=") for x in rest) else None,
              prompt=mkv("--prompt", None), albedo_only="--albedo-only" in rest,

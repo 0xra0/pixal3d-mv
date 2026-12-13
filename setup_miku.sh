@@ -76,7 +76,12 @@ echo "== gfx1030 config =="
 # just leaves headroom for activations and keeps weights off the GPU (sequential).
 # `pbr_offload` stays `model` because MIKU only accepts model|none there; the same child
 # shim redirects that call to sequential offload (the PBR text encoder is ~16 GB).
-"$PY" - "$MIKU" <<'PY'
+# The ROCm 512px patch below replaces this with the tiled-decode profile; don't
+# regenerate the config on reruns once that patch is in place.
+if [ -f "$MIKU/miku/vae_utils.py" ]; then
+    echo "have patched gfx1030 config"
+else
+    "$PY" - "$MIKU" <<'PY'
 import sys
 from pathlib import Path
 miku = Path(sys.argv[1])
@@ -87,6 +92,18 @@ text = text.replace('miku_offload: model', 'miku_offload: sequential')
 out.write_text(text)
 print('wrote', out)
 PY
+fi
+
+echo "== 512px tiled VAE decode patch =="
+# Without tiled decode, 512px views reach a MIOpen fp16 decoder convolution that
+# resets gfx1030 after sampling. The patch adds a 32-latent-pixel (256px output)
+# tiled decode scoped to VAE decode only. Idempotent: rerun is safe.
+if [ -f "$MIKU/miku/vae_utils.py" ]; then
+    echo "have MIKU 512px ROCm patch"
+else
+    patch -p1 -d "$MIKU" --no-backup-if-mismatch < "$REPO/dev/patches/miku_rocm_512.patch"
+    echo "applied MIKU 512px ROCm patch"
+fi
 
 echo "== build HIP kernel =="
 (

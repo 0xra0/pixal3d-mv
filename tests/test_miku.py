@@ -41,6 +41,18 @@ class MikuArgumentTests(unittest.TestCase):
                 pa.miku("axe", "/tmp/mesh.glb", "/tmp/ref.png")
         self.assertIn("setup_miku", str(ctx.exception))
 
+    def test_rejects_missing_512px_patch(self):
+        # 512px decode without tiled VAE resets gfx1030, so pa.py must refuse to run
+        # against a checkout where setup_miku.sh has not applied the patch.
+        def isfile(p):
+            return p.endswith((".glb", ".png")) or "infer_miku.py" in p
+
+        with patch.object(pa.os.path, "isfile", side_effect=isfile), \
+             patch.object(pa.os.path, "isdir", return_value=True):
+            with self.assertRaises(SystemExit) as ctx:
+                pa.miku("axe", "/tmp/mesh.glb", "/tmp/ref.png")
+        self.assertIn("setup_miku", str(ctx.exception))
+
     def test_rejects_unknown_pbr_mode(self):
         with patch.object(pa.os.path, "isfile", return_value=True), \
              patch.object(pa.os.path, "isdir", return_value=True):
@@ -60,7 +72,7 @@ class MikuHandlerTests(unittest.TestCase):
         def isfile(p):
             # inputs, runner, and all expected MIKU weights exist
             return (p.endswith((".glb", ".png", ".safetensors", ".pt", ".pth", "model_index.json"))
-                    or "infer_miku.py" in p or "config.json" in p)
+                    or "infer_miku.py" in p or "vae_utils.py" in p or "config.json" in p)
 
         tmpdir = tempfile.mkdtemp(prefix="miku_test_")
         produced = {}
@@ -99,7 +111,7 @@ class MikuHandlerTests(unittest.TestCase):
         self.assertEqual(args[args.index("--steps") + 1], "4")
         self.assertEqual(args[args.index("--pbr-steps") + 1], "9")
         self.assertEqual(args[args.index("--pbr-mode") + 1], "nonpack")
-        self.assertEqual(args[args.index("--resolution") + 1], "512")
+        self.assertEqual(args[args.index("--resolution") + 1], "512")  # 512 is the default
         self.assertEqual(args[args.index("--texture-size") + 1], "1024")
         # ROCm env fixes must reach the child process
         env = kw["env"]
@@ -229,6 +241,15 @@ class MikuSetupTests(unittest.TestCase):
         setup = os.path.join(HERE, "..", "setup_miku.sh")
         self.assertTrue(os.path.isfile(setup))
         self.assertTrue(os.access(setup, os.X_OK))
+
+    def test_setup_applies_512px_tiled_vae_patch(self):
+        patch = os.path.join(HERE, "..", "dev", "patches", "miku_rocm_512.patch")
+        self.assertTrue(os.path.isfile(patch))
+        self.assertIn("miku_rocm_512.patch", open(os.path.join(HERE, "..", "setup_miku.sh")).read())
+        patch_src = open(patch).read()
+        self.assertIn("miku_vae_decode_tile_latent_size: 32", patch_src)
+        self.assertIn("pbr_vae_decode_tile_latent_size: 32", patch_src)
+        self.assertIn("def decode_vae", patch_src)
 
 
 if __name__ == "__main__":
