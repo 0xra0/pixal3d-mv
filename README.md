@@ -376,6 +376,17 @@ The [lantern reference](output/SAM31/lantern_test.png) produced a [raw GLB](outp
 
 Use the rig's existing Python 3.11 or 3.12 environment with GPU PyTorch, torchvision, Transformers 4.57.x, einops, NumPy, SciPy, Pillow, PyYAML, trimesh, numba, rembg, ONNX Runtime and huggingface_hub. Set `COMFY_PYTHON` and `PA_MESHAXIOM_ROOT` for both setup and generation to override the interpreter and installation directory (default `dev/meshaxiom/`). The [weight terms](https://huggingface.co/AlayaLab/MeshAxiom-Base/blob/main/LICENSE.md) are separate from the source license.
 
+#### Vampire chestplate test
+
+With one transparent front view, `--background alpha --face-budget 4000 --seed 2026082301`, MeshAxiom generated 2,254 vertices and 4,227 triangles in about 8½ minutes on the RX 6800. The raw mesh faces +X in glTF. The front silhouette overlapped the reference by 92% (intersection over union), but both armholes were capped and fine engraving was lost.
+
+| Sample | Triangles | Blender previews |
+|---|---:|---|
+| [Raw MeshAxiom GLB](output/3D/vampire_chestplate_meshaxiom.glb) | 4,227 | [Front](output/3D/vampire_chestplate_meshaxiom_front.png) · [Side](output/3D/vampire_chestplate_meshaxiom_side.png) · [Back](output/3D/vampire_chestplate_meshaxiom_back.png) · [Three-quarter](output/3D/vampire_chestplate_meshaxiom_angle.png) |
+| [Edited fit-test GLB](output/3D/vampire_chestplate_fit.glb) | 3,938 | [Front](output/3D/vampire_chestplate_fit_front.png) · [Side](output/3D/vampire_chestplate_fit_side.png) · [Back](output/3D/vampire_chestplate_fit_back.png) · [Three-quarter](output/3D/vampire_chestplate_fit_angle.png) |
+
+The separate fit-test copy opens both armholes, removes loose fragments, corrects winding and replaces the malformed central stone with a faceted garnet. It uses simple materials. The armhole rims still need cleanup, and neither version has been fitted or rigged to a character.
+
 ### MIKU PBR generation (local, ROCm)
 
 [MIKU](https://github.com/DreamTechAI/MIKU) (SIGGRAPH Asia 2026) turns a reference image + mesh into UV-baked albedo, metallic and roughness maps in a PBR GLB. It is a standalone pipeline (not a ComfyUI node pack): `pa.py miku` runs MIKU's own inference in the rig's ComfyUI Python env, with a ROCm port of its hand-written CUDA visibility kernel. One-time setup (~20 GB of weights) clones MIKU, builds the HIP kernel, and downloads the LoRAs, FLUX.2 Klein 9B backbone and DINOv2:
