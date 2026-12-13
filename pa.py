@@ -10,6 +10,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
+  pa.py sprint3d <name> <rgba.png> [--resolution 1024|1536] [--seed N] [--geometry-only]
+                                                        One cutout -> vertex-colored output/3D/<name>_sprint3d.glb
+                                                        (standalone, run setup_sprint3d.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> untextured output/3D/<name>_meshaxiom.glb
                                                         (standalone, run setup_meshaxiom.sh once first)
@@ -642,6 +645,43 @@ def newest_mesh(name):
     if not glbs:
         sys.exit(f"no ComfyUI/output/3D/{name}_*.glb - run mesh first or pass the GLB path")
     return glbs[-1]
+
+
+def sprint3d(name, image, resolution=1024, seed=0, geometry_only=False):
+    """Run Sprint3D in an isolated Comfy Python process without the server."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not 0 <= seed < 2**63:
+        sys.exit("--seed must be between 0 and 2^63 - 1")
+    root = os.environ.get("PA_SPRINT3D_ROOT", os.path.join(HERE, "dev", "sprint3d"))
+    src = os.path.join(root, "sprint3d", "src")
+    if not os.path.isfile(os.path.join(src, "sprint3d", "config.py")) or not os.path.isfile(
+            os.path.join(root, "students", "students.json")):
+        sys.exit("missing Sprint3D source or weights - run setup_sprint3d.sh first")
+
+    nodes = os.path.join(COMFY, "custom_nodes")
+    paths = [src, os.path.join(COMFY, ".runtime-deps"), COMFY, os.path.join(nodes, "ComfyUI-Trellis2-GGUF"),
+             os.path.join(nodes, "ComfyUI-Trellis2"), nodes, os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)), COMFY_DIR=COMFY,
+               PA_SPRINT3D_ROOT=root, HF_HUB_OFFLINE="1", MIOPEN_FIND_MODE="3",
+               ATTN_BACKEND="sdpa", SPARSE_ATTN_BACKEND="sdpa", TRELLIS2_REAL_NAF="1",
+               TRELLIS2_NAF_STRICT="1", PYTORCH_ALLOC_CONF="expandable_segments:False")
+    env.setdefault("TRELLIS2_NATTEN_IMPL", "rocm")
+    env.setdefault("OMP_NUM_THREADS", "6")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_sprint3d.glb")
+    print(f"  Sprint3D: {resolution}, seed {seed}", flush=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        glb = os.path.join(tmp, "mesh.glb")
+        args = [PY, "-u", os.path.join(HERE, "sprint3d_runner.py"), name, image, glb,
+                str(seed), str(resolution), "geometry" if geometry_only else "color"]
+        result = subprocess.run(args, env=env)
+        if result.returncode or not os.path.isfile(glb) or not os.path.getsize(glb):
+            sys.exit("Sprint3D failed - see the log above")
+        os.replace(glb, out)
+    print("  GLB:", out)
+    return out
 
 
 def meshaxiom(name, image, face_budget=4000, seed=2026082301, background="auto"):
@@ -1813,7 +1853,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom",
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
@@ -1836,6 +1876,13 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd == "sprint3d":
+        parser = argparse.ArgumentParser(prog="pa.py sprint3d <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image", help="single image with a transparent background")
+        parser.add_argument("--resolution", type=int, choices=(1024, 1536), help="target resolution (default 1024)")
+        parser.add_argument("--seed", type=int, help="fine shape and texture seed (default 0)")
+        parser.add_argument("--geometry-only", action="store_true", help="skip the texture student")
+        sprint3d(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")

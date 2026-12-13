@@ -70,6 +70,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | 4 views | `/mnt/ssd/ComfyUI/input/<name>_views/{front,left,back,right}.png` |
 | Raw mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_*.glb` (original generated mesh) |
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
+| [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -386,6 +387,25 @@ With one transparent front view, `--background alpha --face-budget 4000 --seed 2
 | [Edited fit-test GLB](output/3D/vampire_chestplate_fit.glb) | 3,938 | [Front](output/3D/vampire_chestplate_fit_front.png) · [Side](output/3D/vampire_chestplate_fit_side.png) · [Back](output/3D/vampire_chestplate_fit_back.png) · [Three-quarter](output/3D/vampire_chestplate_fit_angle.png) |
 
 The separate fit-test copy opens both armholes, removes loose fragments, corrects winding and replaces the malformed central stone with a faceted garnet. It uses simple materials. The armhole rims still need cleanup, and neither version has been fitted or rigged to a character.
+
+### Sprint3D single-image mesh
+
+[Sprint3D](https://github.com/AlayaLab/sprint3d) replaces the four rectified flows of [Pixal3D](https://github.com/TencentARC/Pixal3D) with distilled LoRA students. This rig runs the students against the existing BF16 GGUF Pixal3D bases and ROCm decoders in a standalone process, leaving the `mesh` and `all` workflows untouched. One transparent cut-out is enough; the output is a vertex-colored GLB.
+
+```bash
+./setup_sprint3d.sh                     # once, about 4.9 GB of adapters
+$P pa.py sprint3d lamp ~/refs/lamp_cutout.png
+$P pa.py sprint3d lamp ~/refs/lamp_cutout.png --geometry-only --seed 7
+```
+
+- The input must be an opaque subject on a transparent background. Use `pa.py cutout` first; the command refuses fully opaque or empty alpha channels.
+- `--resolution` is the fine mesh target: `1024` (default) or `1536`. Higher resolutions need more VRAM and CPU time. `--seed` affects fine shape and texture (default 0). `--geometry-only` skips the texture student.
+- The output is `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb`. On gfx1030 the occupancy decoder and mesh upsamplers run in CPU FP32 for correctness, so expect the final decode to take several minutes even though the flow stages are fast.
+- Setup pins the source commit and verifies every adapter against the SHA-256 hashes in `students.json`. Set `COMFY_PYTHON` and `PA_SPRINT3D_ROOT` before both setup and generation to override the interpreter and installation directory (default `dev/sprint3d/`). The [weight terms](https://huggingface.co/AlayaLab/sprint3d/blob/main/README.md) are separate from the source license.
+
+The four conditioners are forced to Pixal3D's official parameterless DINO final norm. Without it, the single-image extractor uses DINO's learned affine instead; every tensor stays finite but the flow collapses to zero occupied voxels. The occupancy logits hash and vertex count are reproducible across geometry-only and color runs.
+
+The chestplate front cut-out produced [geometry-only](output/3D/sprint3d_chestplate_test_sprint3d.glb) (2,825,112 vertices, 5,737,216 triangles) and [vertex-colored](output/3D/sprint3d_chestplate_color_sprint3d.glb) (2,733,118 vertices, 5,586,344 triangles) GLBs in about 6 minutes each on the RX 6800. The colored mesh has 183 distinct coarse color buckets and is not watertight — expected from a single open cut-out view.
 
 ### MIKU PBR generation (local, ROCm)
 

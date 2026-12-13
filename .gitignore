@@ -60,3 +60,6 @@ dev/miku/MIKU/
 dev/meshaxiom/
 # Per-run reports include machine-local paths. Keep the published GLBs in output/3D.
 /output/MeshAxiom/
+
+# Sprint3D source checkout and model downloads
+dev/sprint3d/
