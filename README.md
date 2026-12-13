@@ -372,6 +372,8 @@ On ROCm the patch runs the model directly with cached attention keys and values.
 
 The cockpit example above took about 9 minutes on the RX 6800 with PyTorch 2.12 and ROCm 7.2. Two runs produced identical GLBs with 2,570 vertices and 4,803 triangles. The raw mesh had open boundaries.
 
+The [lantern reference](output/SAM31/lantern_test.png) produced a [raw GLB](output/3D/brasslantern_meshaxiom.glb) with 3,576 triangles at a target of 3,500, seed 7 and `--background alpha`. The [raw preview](output/3D/brasslantern_meshaxiom0.png) shows the opaque panes and bent handle. [Starfall](output/3D/Starfall.png) is a separate Blender rebuild using the generated proportions, with new geometry and materials. Download the [Blender file](output/3D/Starfall.blend) or [finished GLB](output/3D/Starfall.glb).
+
 Use the rig's existing Python 3.11 or 3.12 environment with GPU PyTorch, torchvision, Transformers 4.57.x, einops, NumPy, SciPy, Pillow, PyYAML, trimesh, numba, rembg, ONNX Runtime and huggingface_hub. Set `COMFY_PYTHON` and `PA_MESHAXIOM_ROOT` for both setup and generation to override the interpreter and installation directory (default `dev/meshaxiom/`). The [weight terms](https://huggingface.co/AlayaLab/MeshAxiom-Base/blob/main/LICENSE.md) are separate from the source license.
 
 ### MIKU PBR generation (local, ROCm)
