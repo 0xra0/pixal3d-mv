@@ -27,15 +27,19 @@ The script is idempotent and:
    decode (32 latent pixels / 256px output tiles, scoped to decode only). Without it a
    single full-size fp16 decoder convolution resets gfx1030 after sampling. The patch also
    sets `cfgs/miku_gfx1030.yaml` to 512px views / 1024px UV texture.
-4. Downloads the four MIKU LoRAs (albedo base, albedo turbo, PBR adapter, DINO linear head)
+4. Applies `dev/patches/miku_rocm_mesh_normals_corrected.patch`: the OBJ/GLB export now
+   writes explicit per-vertex normals and preserves them in glTF, instead of falling back
+   to flat per-face shading. MIKU still textures the supplied geometry — it does not
+   subdivide or reconstruct it, so silhouette/geometry detail still depends on the mesh.
+5. Downloads the four MIKU LoRAs (albedo base, albedo turbo, PBR adapter, DINO linear head)
    from the project's [Google Drive folder](https://drive.google.com/drive/folders/1SQHBXVere9HeXhrnrn0aG-2BZ7t-kb7B)
    with `gdown`, into an isolated `downloads/` dir before copying into `checkpoints/`.
-5. Downloads the FLUX.2 Klein base-9B **Diffusers** snapshot from an ungated faithful mirror
+6. Downloads the FLUX.2 Klein base-9B **Diffusers** snapshot from an ungated faithful mirror
    (`Runware/BFL-FLUX.2-klein-base-9B`, overridable with `MIKU_BASE_REPO`) — the official
    `black-forest-labs/FLUX.2-klein-base-9B` repo is gated and this rig's HF token gets 403.
    `model_index.json` is checked to confirm `Flux2KleinPipeline` / `Flux2Transformer2DModel`
    / `Qwen3ForCausalLM`.
-6. Downloads DINOv2 ViT-L/14 with 4 registers (`showstarpro/dinov2_vitl14_reg4_pretrain`).
+7. Downloads DINOv2 ViT-L/14 with 4 registers (`showstarpro/dinov2_vitl14_reg4_pretrain`).
 
 Total weights ~20 GB. All Python deps are already in the ComfyUI env (the pinned versions in
 MIKU's `requirements.txt` differ slightly — notably diffusers 0.38 vs 0.37 — but the APIs

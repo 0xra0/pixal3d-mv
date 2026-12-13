@@ -1,0 +1,202 @@
+diff --git a/README.md b/README.md
+index ed9d6d4..9a780c9 100644
+--- a/README.md
++++ b/README.md
+@@ -126,7 +126,7 @@ bash scripts/run_miku.sh \
+   --output outputs/custom/textured_mesh.obj
+ ```
+ 
+-The mesh is normalized for rendering and exported back in its original coordinates. UVs are unwrapped by default; the same six cameras are used for conditioning, prediction and baking.
++The mesh is normalized for rendering and exported back in its original coordinates. UVs are unwrapped by default; the same six cameras are used for conditioning, prediction and baking. Export preserves the input vertex normals across UV seams and writes smooth OBJ shading data; MIKU textures the supplied geometry but does not reconstruct or subdivide it. Geometry detail therefore depends on the input mesh.
+ 
+ This runs **albedo → MR → UV baking → vertex/OpenCV inpainting → OBJ and GLB export**. The GLB embeds lossless albedo and metallic–roughness textures. In glTF, **G = roughness** and **B = metallic**.
+ 
+diff --git a/miku/surface/export.py b/miku/surface/export.py
+index e4a8561..4c141fc 100644
+--- a/miku/surface/export.py
++++ b/miku/surface/export.py
+@@ -19,21 +19,50 @@ def save_mesh(
+     metallic=None,
+     roughness=None,
+     normal=None,
++    vertex_normals=None,
+     image_format=".jpg",
+ ):
+     path = Path(mesh_path)
+     path.parent.mkdir(parents=True, exist_ok=True)
++    vertices = np.asarray(vtx_pos, dtype=np.float32)
++    faces = np.asarray(pos_idx, dtype=np.int64)
++    uv = np.asarray(vtx_uv, dtype=np.float32)
++    uv_faces = np.asarray(uv_idx, dtype=np.int64)
++    if vertex_normals is None:
++        # Smooth fallback for direct save_mesh callers. The main MIKU path
++        # supplies the original normals mapped through xatlas UV duplication.
++        vertex_normals = trimesh.Trimesh(
++            vertices=vertices, faces=faces, process=False
++        ).vertex_normals
++    vertex_normals = np.asarray(vertex_normals, dtype=np.float32)
++    if vertex_normals.shape != vertices.shape:
++        raise ValueError(
++            f"vertex_normals must have shape {vertices.shape}, got {vertex_normals.shape}"
++        )
++    if not np.isfinite(vertex_normals).all():
++        raise ValueError("Cannot export nonfinite vertex normals")
++    lengths = np.linalg.norm(vertex_normals, axis=1, keepdims=True)
++    if np.any(lengths < 1e-8):
++        raise ValueError("Cannot export zero-length vertex normals")
++    vertex_normals = vertex_normals / lengths
++    if faces.shape != uv_faces.shape:
++        raise ValueError("Position and UV face arrays must have matching shapes")
++
+     with path.open("w") as stream:
+         stream.write(f"mtllib {path.stem}.mtl\no {path.stem}\n")
+-        np.savetxt(
+-            stream, np.asarray(vtx_pos, dtype=np.float32), fmt="v %.6f %.6f %.6f"
+-        )
+-        np.savetxt(stream, np.asarray(vtx_uv, dtype=np.float32), fmt="vt %.6f %.6f")
+-        stream.write("s 0\nusemtl Material\n")
+-        for vertices, uv in zip(pos_idx, uv_idx):
++        np.savetxt(stream, vertices, fmt="v %.8f %.8f %.8f")
++        np.savetxt(stream, uv, fmt="vt %.8f %.8f")
++        np.savetxt(stream, vertex_normals, fmt="vn %.8f %.8f %.8f")
++        # Explicit vertex normals plus a smoothing group prevent OBJ readers
++        # from reverting to per-face flat shading when they ignore vn data.
++        stream.write("s 1\nusemtl Material\n")
++        for face_vertices, face_uv in zip(faces, uv_faces):
+             stream.write(
+                 "f "
+-                + " ".join(f"{int(v) + 1}/{int(t) + 1}" for v, t in zip(vertices, uv))
++                + " ".join(
++                    f"{int(v) + 1}/{int(t) + 1}/{int(v) + 1}"
++                    for v, t in zip(face_vertices, face_uv)
++                )
+                 + "\n"
+             )
+     maps = {}
+@@ -101,7 +130,22 @@ def convert_obj_to_glb(obj_path, glb_path, *, backend="trimesh", **unused):
+             raise ValueError("Metallic and roughness sizes do not match")
+         packed = Image.merge("RGB", (Image.new("L", metal.size, 255), rough, metal))
+         packed.save(path.with_name(path.stem + "_metallic_roughness.png"))
+-    mesh = trimesh.load(path, force="mesh", process=False)
++    # Load the OBJ's per-vertex normals directly. trimesh.load(...,
++    # force="mesh") routes through Scene concatenation, which drops OBJ vn
++    # data in some trimesh versions and silently recreates flat face normals.
++    with path.open("r", encoding="utf-8") as stream:
++        loaded = trimesh.exchange.obj.load_obj(
++            stream,
++            resolver=trimesh.resolvers.FilePathResolver(path.parent),
++            group_material=False,
++        )
++    geometries = loaded.get("geometry", {})
++    if len(geometries) != 1:
++        raise ValueError(
++            f"Expected one MIKU OBJ mesh, found {len(geometries)} geometries"
++        )
++    mesh_data = next(iter(geometries.values()))
++    mesh = trimesh.Trimesh(**mesh_data, process=False)
+     albedo = getattr(mesh.visual.material, "image", None)
+     if albedo is None:
+         raise ValueError(f"Missing base-color texture in {path}")
+@@ -111,5 +155,5 @@ def convert_obj_to_glb(obj_path, glb_path, *, backend="trimesh", **unused):
+         metallicFactor=1.0 if packed is not None else 0.0,
+         roughnessFactor=1.0,
+     )
+-    mesh.export(glb_path, file_type="glb")
++    mesh.export(glb_path, file_type="glb", include_normals=True)
+     return True
+diff --git a/miku/surface/renderer.py b/miku/surface/renderer.py
+index 5a92acf..66ad594 100644
+--- a/miku/surface/renderer.py
++++ b/miku/surface/renderer.py
+@@ -294,6 +294,12 @@ class SurfaceRenderer:
+         if hasattr(self, "tex_mr"):
+             mr = self.tex_mr.cpu().numpy()
+             metal, rough = (np.repeat(mr[..., c : c + 1], 3, axis=2) for c in (2, 1))
++        # get_mesh(normalize=False) restores positions to the input mesh's
++        # original coordinate system. miku_source_normals are retained in
++        # that same system (and already follow xatlas's vertex mapping), so
++        # export them unchanged rather than applying the internal MIKU axis
++        # conversion a second time.
++        vertex_normals = self.miku_source_normals.detach().cpu().numpy().copy()
+         save_mesh(
+             path,
+             positions,
+@@ -303,6 +309,7 @@ class SurfaceRenderer:
+             self.tex.cpu().numpy(),
+             metallic=metal,
+             roughness=rough,
++            vertex_normals=vertex_normals,
+             image_format=".png",
+         )
+ 
+diff --git a/tests/test_miku_pbr_export.py b/tests/test_miku_pbr_export.py
+index 537be68..e93cb34 100644
+--- a/tests/test_miku_pbr_export.py
++++ b/tests/test_miku_pbr_export.py
+@@ -10,7 +10,10 @@ import unittest
+ import numpy as np
+ from PIL import Image
+ import trimesh
++import torch
++from unittest.mock import patch
+ 
++from miku.surface.renderer import SurfaceRenderer
+ from DifferentiableRenderer.mesh_utils import convert_obj_to_glb, save_mesh
+ 
+ 
+@@ -77,6 +80,55 @@ class PBRExportTests(unittest.TestCase):
+         np.testing.assert_allclose(loaded.vertices, source.vertices)
+         np.testing.assert_allclose(loaded.visual.uv, source.visual.uv)
+ 
++    def test_explicit_vertex_normals_survive_obj_and_glb_export(self):
++        normals = np.array(
++            [[0.0, 0.0, 1.0], [0.0, 0.6, 0.8], [0.0, 0.8, 0.6], [0.0, 0.0, 1.0]],
++            dtype=np.float32,
++        )
++        save_mesh(
++            str(self.obj), self.vertices, self.faces, self.uv, self.faces,
++            self.albedo, vertex_normals=normals, image_format=".png"
++        )
++        obj_text = self.obj.read_text()
++        self.assertIn("s 1\n", obj_text)
++        self.assertEqual(obj_text.count("\nvn "), 4)
++        self.assertIn("f 1/1/1 2/2/2 3/3/3", obj_text)
++        with self.obj.open("r", encoding="utf-8") as stream:
++            parsed = trimesh.exchange.obj.load_obj(
++                stream,
++                resolver=trimesh.resolvers.FilePathResolver(self.obj.parent),
++                group_material=False,
++            )
++        parsed_mesh = next(iter(parsed["geometry"].values()))
++        np.testing.assert_allclose(parsed_mesh["vertex_normals"], normals, atol=1e-6)
++        convert_obj_to_glb(str(self.obj), str(self.glb), backend="trimesh")
++        document, binary = read_glb(self.glb)
++        normal_accessor = document["accessors"][
++            document["meshes"][0]["primitives"][0]["attributes"]["NORMAL"]
++        ]
++        view = document["bufferViews"][normal_accessor["bufferView"]]
++        start = view.get("byteOffset", 0) + normal_accessor.get("byteOffset", 0)
++        actual = np.frombuffer(
++            binary[start : start + normal_accessor["count"] * 12], dtype=np.float32
++        ).reshape(-1, 3)
++        np.testing.assert_allclose(actual, normals, atol=1e-6)
++
++    def test_renderer_exports_source_normals_in_original_coordinates(self):
++        normals = np.array(
++            [[0.0, 0.0, 1.0], [0.0, 0.6, 0.8], [0.0, 0.8, 0.6], [1.0, 0.0, 0.0]],
++            dtype=np.float32,
++        )
++        renderer = SurfaceRenderer.__new__(SurfaceRenderer)
++        renderer.miku_source_normals = torch.from_numpy(normals.copy())
++        renderer.tex = torch.zeros((2, 2, 3), dtype=torch.float32)
++        renderer.get_mesh = lambda normalize=False: (
++            self.vertices.copy(), self.faces.copy(), self.uv.copy(), self.faces.copy()
++        )
++        with patch("miku.surface.renderer.save_mesh") as export:
++            renderer.save_mesh(str(self.obj))
++        exported = export.call_args.kwargs["vertex_normals"]
++        np.testing.assert_allclose(exported, normals, atol=1e-7)
++
+     def test_albedo_only_rerun_ignores_stale_mr_sidecars(self):
+         self.save()
+         self.save(with_mr=False)
