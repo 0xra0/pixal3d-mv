@@ -63,3 +63,6 @@ dev/meshaxiom/
 
 # Sprint3D source checkout and model downloads
 dev/sprint3d/
+
+# CurioMesh source checkout and native build
+dev/curiomesh/

@@ -13,6 +13,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py sprint3d <name> <rgba.png> [--resolution 1024|1536] [--seed N] [--geometry-only]
                                                         One cutout -> vertex-colored output/3D/<name>_sprint3d.glb
                                                         (standalone, run setup_sprint3d.sh once first)
+  pa.py curiomesh <name> [mesh.glb] [--faces N] [--mode auto|balanced|organic|patch|dirty|texture] [--pure-quads]
+                                                        GLB -> all-quad low-poly output/3D/<name>_curio.glb + report
+                                                        (no Blender/server; run setup_curiomesh.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> untextured output/3D/<name>_meshaxiom.glb
                                                         (standalone, run setup_meshaxiom.sh once first)
@@ -680,6 +683,32 @@ def sprint3d(name, image, resolution=1024, seed=0, geometry_only=False):
         if result.returncode or not os.path.isfile(glb) or not os.path.getsize(glb):
             sys.exit("Sprint3D failed - see the log above")
         os.replace(glb, out)
+    print("  GLB:", out)
+    return out
+
+
+def curiomesh(name, glb=None, faces=8000, mode="auto", pure_quads=False):
+    """Retopologize a GLB into an all-quad low-poly mesh with CurioMesh TRIAD-Q."""
+    glb = glb or newest_mesh(name)
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    root = os.environ.get("PA_CURIOMESH_ROOT", os.path.join(HERE, "dev", "curiomesh"))
+    if not os.path.isfile(os.path.join(root, "triadq", "engine.py")):
+        sys.exit("missing CurioMesh source - run setup_curiomesh.sh first")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_curio.glb")
+    env = dict(os.environ, PA_CURIOMESH_ROOT=root, PYTHONPATH=root + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    args = [PY, "-u", os.path.join(HERE, "curiomesh_runner.py"), os.path.abspath(glb), out, str(faces), mode]
+    if pure_quads:
+        args.append("pure-quads")
+    print(f"  CurioMesh: {os.path.basename(glb)} -> {faces} faces, {mode} mode", flush=True)
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("CurioMesh failed - see the log above")
+    report = os.path.splitext(out)[0] + ".report.json"
+    if os.path.isfile(report):
+        print("  report:", report)
     print("  GLB:", out)
     return out
 
@@ -1854,7 +1883,7 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d",
-                             "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "curiomesh", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1883,6 +1912,14 @@ if __name__ == "__main__":
         parser.add_argument("--seed", type=int, help="fine shape and texture seed (default 0)")
         parser.add_argument("--geometry-only", action="store_true", help="skip the texture student")
         sprint3d(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "curiomesh":
+        parser = argparse.ArgumentParser(prog="pa.py curiomesh <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("glb", nargs="?", help="source mesh (default: newest <name>_*.glb)")
+        parser.add_argument("--faces", type=int, help="target face count (default 8000)")
+        parser.add_argument("--mode", choices=("auto", "balanced", "organic", "patch", "dirty", "texture"),
+                            help="retopo method (default auto)")
+        parser.add_argument("--pure-quads", action="store_true", help="force all quads with closure repair")
+        curiomesh(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")

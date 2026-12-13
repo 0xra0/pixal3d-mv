@@ -71,6 +71,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | Raw mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_*.glb` (original generated mesh) |
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
+| [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -408,6 +409,18 @@ The four conditioners are forced to Pixal3D's official parameterless DINO final 
 The mesh is passed through Sprint3D's release post-processing before export: GPU hole-fill, narrow-band dual-contouring remesh, and simplification to 1M faces (stock `cumesh` on gfx1030; the patched fast build is not installed). Without this, the raw sparse decoder output carries ~286k boundary edges and visible cracks. Sample stats after post-processing: 451k vertices / 949k triangles, 37 boundary edges (down from 286k) and 12.9k bow-tie edges that are harmless unless the mesh is used for simulation; `pa.py prep` can split them if needed. Run `pa.py prep` after `sprint3d` when a fully manifold game asset is required.
 
 The chestplate front cut-out produced [geometry-only](output/3D/sprint3d_chestplate_test_sprint3d.glb) (2,825,112 vertices, 5,737,216 triangles) and [vertex-colored](output/3D/sprint3d_chestplate_color_sprint3d.glb) (2,733,118 vertices, 5,586,344 triangles) GLBs in about 6 minutes each on the RX 6800, before the mesh post-processing was added. Regenerate with the current runner for crack-free output.
+
+### CurioMesh quad retopology
+
+[CurioMesh](https://github.com/CurioCrafter/CurioMesh) is a free automatic quad-retopology add-on for Blender. `pa.py curiomesh` runs its standalone TRIAD-Q engine headlessly in the rig's ComfyUI Python — no Blender and no ComfyUI server. One-time setup clones the pinned source commit (`8b18fd0`), installs `fast-simplification` for the QEM proxy, and builds the optional Rust core (cargo/maturin, ~1 min; the engine also works in pure Python but is much slower on big meshes):
+
+```bash
+./setup_curiomesh.sh
+$P pa.py curiomesh lamp /mnt/ssd/ComfyUI/output/3D/sprint3d_lantern_fixed_sprint3d.glb --faces 8000
+$P pa.py curiomesh sword KnightSword_LP20k_blender.glb --faces 2000 --mode patch --pure-quads
+```
+
+The pipeline mirrors the Blender add-on: a QEM decimation proxy shrinks the source to ~`faces/2.2` triangles, then TRIAD-Q pairs triangles into quads and closes them with a locally validated manifold. `--mode` selects `auto|balanced|organic|patch|dirty|texture` (Auto picks a flow by mesh diagnostics); `--pure-quads` forces closure repair when pairing leaves triangles. Vertex colors or UV+material are transferred from the original surface to the retopo mesh. Output goes to `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb` plus `<name>_curio.report.json` with face counts, quad ratio and topology stats. A 969k-face Sprint3D lantern → 800 target finished in ~5 s and kept its vertex colors (243 vertices / 1,320 triangles, 0 boundary edges); 100 faces paired into quads, the rest stayed triangles. Pairing quality depends on input topology — meshes with coincident vertices or non-manifold edges may pair poorly; clean with `pa.py prep` first if needed.
 
 ### MIKU PBR generation (local, ROCm)
 
