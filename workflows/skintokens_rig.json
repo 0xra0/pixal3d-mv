@@ -1,0 +1,26 @@
+{
+  "1": {"class_type": "Load3D", "inputs": {
+    "model_file": "3d/pa_skintokens_in.glb",
+    "image": {"image": "blank64.png", "mask": "blank64.png", "normal": "blank64.png",
+              "camera_info": {"position": [0, 0, 0], "target": [0, 0, 0], "fov": 45, "up": [0, 1, 0]},
+              "recording": "", "model_3d_info": []},
+    "width": 512,
+    "height": 512
+  }},
+  "2": {"class_type": "SkinTokensModelLoader", "inputs": {"model_name": "skintokens_bf16.safetensors"}},
+  "3": {"class_type": "SkinTokensGenerator", "inputs": {
+    "model": ["2", 0],
+    "model_3d": ["1", 6],
+    "seed": 0,
+    "num_beams": 10,
+    "top_k": 5,
+    "top_p": 0.95,
+    "temperature": 1.0,
+    "repetition_penalty": 2.0,
+    "use_skeleton": false,
+    "bone_names": "articulated",
+    "postprocess": false,
+    "skeleton_style": "articulation"
+  }},
+  "4": {"class_type": "SaveGLB", "inputs": {"mesh": ["3", 0], "filename_prefix": "3d/skintokens_out"}}
+}

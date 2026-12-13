@@ -1,0 +1,312 @@
+diff --git a/README.md b/README.md
+--- a/README.md	2026-12-13 01:54:08.000000000 +0000
++++ b/README.md	2026-12-13 11:51:12.848783192 +0000
+@@ -145,6 +145,18 @@
+ 
+ The renderer's geometry masks are passed to MR postprocessing. Background pixels become white after prediction; foreground values are preserved. Raw float and PNG predictions are kept separately in the debug directory. Geometry CFG for albedo preserves the reference image and masks out geometry latents in the unconditional branch.
+ 
++### 512px ROCm profile (gfx1030 / 16GB)
++
++Use `cfgs/miku_gfx1030.yaml` for the RX 6800 XT-class ROCm path. This profile sets the geometry render and per-view prediction to **512 × 512**, with a **1024 × 1024** UV texture. It enables overlapping VAE decode tiles of 32 latent pixels (256 output pixels) for both albedo and MR. Tiling is enabled only around VAE decoding; input encoding and diffusion sampling keep their normal paths. This avoids the single large MIOpen decoder convolution that reset the GPU after the 4-step denoising loop in the supplied gfx1030 logs.
++
++```bash
++python infer_miku.py --config cfgs/miku_gfx1030.yaml \
++  --steps 4 --pbr-steps 4 \
++  --output outputs/axe-512/textured_mesh.obj
++```
++
++The 512px tiled path is covered by CPU-side unit tests, but must still be run once on the target ROCm machine to confirm its driver/kernel combination. `miku_vae_decode_tile_latent_size: 0` disables albedo decode tiling; `pbr_vae_decode_tile_latent_size: 0` disables MR decode tiling. Values are latent pixels, not output pixels.
++
+ ```bash
+ # Run the default axe with a different weight directory and nonpack MR.
+ bash scripts/run_miku.sh --weights-dir /path/to/checkpoints \
+diff --git a/cfgs/miku_gfx1030.yaml b/cfgs/miku_gfx1030.yaml
+--- a/cfgs/miku_gfx1030.yaml	2026-12-13 12:29:04.000000000 +0000
++++ b/cfgs/miku_gfx1030.yaml	2026-12-13 11:50:34.420746819 +0000
+@@ -6,6 +6,8 @@
+ miku_seed: 0
+ miku_dtype: float16
+ miku_offload: sequential
++# Split FLUX VAE decode into overlapping 256px tiles (32 latent pixels).
++miku_vae_decode_tile_latent_size: 32
+ miku_local_files_only: true
+ miku_max_canvas_size: 1024
+ miku_reference_resize_mode: fit
+@@ -21,10 +23,11 @@
+ pbr_mode: pack  # half-size albedo atlas; nonpack: six frames in a 1536x1024 grid
+ pbr_background_white: true  # Geometry-mask background becomes white after MR prediction.
+ pbr_vae_tiling: false
++pbr_vae_decode_tile_latent_size: 32
+ pbr_prompt: turn image to PBR Materials
+-resolution: 1024
+-render_size: 1024
+-texture_size: 2048
++resolution: 512
++render_size: 512
++texture_size: 1024
+ reuse_uv: false
+ vertex_inpaint: true
+ # These settings reproduce the old renderer, with the same cameras for baking.
+diff --git a/miku/pbr/pipeline_pbr.py b/miku/pbr/pipeline_pbr.py
+--- a/miku/pbr/pipeline_pbr.py	2026-12-13 01:54:08.000000000 +0000
++++ b/miku/pbr/pipeline_pbr.py	2026-12-13 11:50:34.420436934 +0000
+@@ -13,6 +13,7 @@
+ else:
+     XLA_AVAILABLE = False
+ from diffusers.pipelines.flux2.pipeline_flux2_klein import compute_empirical_mu, retrieve_timesteps
++from ..vae_utils import decode_vae
+ # from diffusers.pipelines.flux2k.pipeline_flux2k import Flux2KleinPipeline
+ class FluxMVKleinPipeline(Flux2KleinPipeline):
+ 
+@@ -345,7 +346,11 @@
+         if output_type == "latent":
+             image = latents
+         else:
+-            image = self.vae.decode(latents, return_dict=False)[0]
++            image = decode_vae(
++                self.vae, latents,
++                tile_latent_size=getattr(self, "_miku_vae_decode_tile_latent_size", 0),
++                vae_scale_factor=self.vae_scale_factor,
++            )
+             image = self.image_processor.postprocess(image, output_type=output_type)
+ 
+         # Offload all models
+diff --git a/miku/pipeline_drop.py b/miku/pipeline_drop.py
+--- a/miku/pipeline_drop.py	2026-12-13 01:54:08.000000000 +0000
++++ b/miku/pipeline_drop.py	2026-12-13 11:50:34.420191521 +0000
+@@ -14,6 +14,7 @@
+ else:
+     XLA_AVAILABLE = False
+ from diffusers.pipelines.flux2.pipeline_flux2_klein import compute_empirical_mu, retrieve_timesteps
++from .vae_utils import decode_vae
+ # from diffusers.pipelines.flux2k.pipeline_flux2k import Flux2KleinPipeline
+ class FluxMVKleinPipeline(Flux2KleinPipeline):
+ 
+@@ -364,7 +365,11 @@
+         if output_type == "latent":
+             image = latents
+         else:
+-            image = self.vae.decode(latents, return_dict=False)[0]
++            image = decode_vae(
++                self.vae, latents,
++                tile_latent_size=getattr(self, "_miku_vae_decode_tile_latent_size", 0),
++                vae_scale_factor=self.vae_scale_factor,
++            )
+             image = self.image_processor.postprocess(image, output_type=output_type)
+ 
+         # Offload all models
+diff --git a/miku/tests/test_vae_utils.py b/miku/tests/test_vae_utils.py
+--- /dev/null
++++ b/miku/tests/test_vae_utils.py	2026-12-13 11:51:01.956426971 +0000
+@@ -0,0 +1,69 @@
++"""VAE decode tiling is scoped to decode and restores the VAE's prior state."""
++
++import unittest
++
++from miku.vae_utils import decode_vae
++
++
++class FakeLatents:
++    shape = (1, 32, 64, 64)
++
++
++class FakeVAE:
++    def __init__(self):
++        self.use_tiling = False
++        self.tile_latent_min_size = 128
++        self.tile_sample_min_size = 1024
++        self.calls = []
++        self.fail = False
++
++    def enable_tiling(self):
++        self.use_tiling = True
++
++    def decode(self, latents, return_dict=False):
++        self.calls.append((self.use_tiling, self.tile_latent_min_size, self.tile_sample_min_size))
++        if self.fail:
++            raise RuntimeError("decode failed")
++        return ("tiled" if self.use_tiling and max(latents.shape[-2:]) > self.tile_latent_min_size else "full",)
++
++
++class VaeDecodeTilingTests(unittest.TestCase):
++    def test_uses_256px_tiles_for_64px_latent_canvas(self):
++        vae = FakeVAE()
++        result = decode_vae(vae, FakeLatents(), tile_latent_size=32, vae_scale_factor=8)
++        self.assertEqual(result, "tiled")
++        self.assertEqual(vae.calls, [(True, 32, 256)])
++        self.assertFalse(vae.use_tiling)
++        self.assertEqual(vae.tile_latent_min_size, 128)
++        self.assertEqual(vae.tile_sample_min_size, 1024)
++
++    def test_does_not_change_vae_for_small_latents(self):
++        class SmallLatents:
++            shape = (1, 32, 16, 16)
++
++        vae = FakeVAE()
++        result = decode_vae(vae, SmallLatents(), tile_latent_size=32, vae_scale_factor=8)
++        self.assertEqual(result, "full")
++        self.assertEqual(vae.calls, [(False, 128, 1024)])
++        self.assertFalse(vae.use_tiling)
++
++    def test_restores_state_after_decode_exception(self):
++        vae = FakeVAE()
++        vae.use_tiling = True
++        vae.tile_latent_min_size = 64
++        vae.tile_sample_min_size = 512
++        vae.fail = True
++        with self.assertRaisesRegex(RuntimeError, "decode failed"):
++            decode_vae(vae, FakeLatents(), tile_latent_size=32, vae_scale_factor=8)
++        self.assertTrue(vae.use_tiling)
++        self.assertEqual(vae.tile_latent_min_size, 64)
++        self.assertEqual(vae.tile_sample_min_size, 512)
++
++    def test_zero_disables_tiling(self):
++        vae = FakeVAE()
++        self.assertEqual(decode_vae(vae, FakeLatents()), "full")
++        self.assertEqual(vae.calls, [(False, 128, 1024)])
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/miku/vae_utils.py b/miku/vae_utils.py
+--- /dev/null
++++ b/miku/vae_utils.py	2026-12-13 11:50:33.704053751 +0000
+@@ -0,0 +1,48 @@
++"""Small helpers for memory-bounded VAE decoding."""
++
++
++def decode_vae(vae, latents, *, tile_latent_size=0, vae_scale_factor=8):
++    """Decode latents, optionally using overlapping Diffusers VAE tiles.
++
++    The FLUX.2 VAE's built-in tile threshold is sized for 1024px samples. On
++    gfx1030, the 512px multiview atlas can still reach a full 1024px decode and
++    trigger a MIOpen convolution failure. Lowering the latent tile threshold
++    bounds each decoder call while keeping the original latent canvas size.
++
++    Tiling is enabled only around ``decode`` so image encoding and the rest of
++    the pipeline keep their existing behavior. All VAE settings are restored
++    even if decoding raises.
++    """
++    tile_latent_size = int(tile_latent_size or 0)
++    if tile_latent_size <= 0:
++        return vae.decode(latents, return_dict=False)[0]
++
++    if not hasattr(latents, "shape") or len(latents.shape) < 4:
++        raise ValueError("VAE decode expects a BCHW latent tensor")
++    if int(vae_scale_factor) <= 0:
++        raise ValueError("vae_scale_factor must be positive")
++    if max(int(latents.shape[-2]), int(latents.shape[-1])) <= tile_latent_size:
++        return vae.decode(latents, return_dict=False)[0]
++
++    required = ("decode", "enable_tiling", "use_tiling", "tile_latent_min_size",
++                "tile_sample_min_size")
++    missing = [name for name in required if not hasattr(vae, name)]
++    if missing:
++        raise RuntimeError(
++            "This Diffusers VAE does not support tiled decoding; missing: " + ", ".join(missing)
++        )
++
++    previous = {
++        "use_tiling": vae.use_tiling,
++        "tile_latent_min_size": vae.tile_latent_min_size,
++        "tile_sample_min_size": vae.tile_sample_min_size,
++    }
++    try:
++        vae.tile_latent_min_size = tile_latent_size
++        vae.tile_sample_min_size = tile_latent_size * int(vae_scale_factor)
++        vae.enable_tiling()
++        return vae.decode(latents, return_dict=False)[0]
++    finally:
++        vae.use_tiling = previous["use_tiling"]
++        vae.tile_latent_min_size = previous["tile_latent_min_size"]
++        vae.tile_sample_min_size = previous["tile_sample_min_size"]
+diff --git a/miku_config.py b/miku_config.py
+--- a/miku_config.py	2026-12-13 01:54:08.000000000 +0000
++++ b/miku_config.py	2026-12-13 11:50:34.419017176 +0000
+@@ -19,6 +19,8 @@
+     miku_seed: int = 0
+     miku_dtype: str = "float16"
+     miku_offload: str = "model"
++    # 0 disables decode tiling; 32 latent pixels gives 256px VAE decoder tiles.
++    miku_vae_decode_tile_latent_size: int = 0
+     miku_local_files_only: bool = True
+     miku_max_canvas_size: int = 2048
+     miku_debug_dir: str | None = None
+@@ -38,6 +40,7 @@
+     pbr_mode: str = "pack"
+     pbr_background_white: bool = True
+     pbr_vae_tiling: bool = False
++    pbr_vae_decode_tile_latent_size: int = 0
+     pbr_prompt: str = "turn image to PBR Materials"
+     raster_mode: str = "cr"
+     bake_mode: str = "back_sample"
+@@ -67,6 +70,12 @@
+                 raise ValueError(f"{name} must be positive")
+         if self.resolution % 16 or self.miku_max_canvas_size % 16:
+             raise ValueError("resolution and miku_max_canvas_size must be multiples of 16")
++        for name in ("miku_vae_decode_tile_latent_size", "pbr_vae_decode_tile_latent_size"):
++            value = getattr(self, name)
++            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
++                raise ValueError(f"{name} must be a non-negative integer")
++            if value and value % 4:
++                raise ValueError(f"{name} must be a multiple of 4 when enabled")
+         if self.miku_offload not in ("none", "model", "sequential"):
+             raise ValueError("miku_offload must be none, model or sequential")
+         if self.pbr_enabled:
+diff --git a/tests/test_vae_tiling_config.py b/tests/test_vae_tiling_config.py
+--- /dev/null
++++ b/tests/test_vae_tiling_config.py	2026-12-13 11:51:01.957046394 +0000
+@@ -0,0 +1,29 @@
++"""Validate hardware-specific VAE decode tiling settings."""
++
++import unittest
++
++from miku_config import MikuConfig
++
++
++class VaeTilingConfigTests(unittest.TestCase):
++    def test_gfx1030_profile_uses_512px_and_tiled_vae_decode(self):
++        config = MikuConfig.from_yaml("cfgs/miku_gfx1030.yaml")
++        self.assertEqual(config.resolution, 512)
++        self.assertEqual(config.render_size, 512)
++        self.assertEqual(config.texture_size, 1024)
++        self.assertEqual(config.miku_vae_decode_tile_latent_size, 32)
++        self.assertEqual(config.pbr_vae_decode_tile_latent_size, 32)
++
++    def test_tile_sizes_must_be_non_negative_multiples_of_four(self):
++        for value in (-4, 6, 16.0, True):
++            with self.subTest(value=value), self.assertRaises(ValueError):
++                MikuConfig(miku_vae_decode_tile_latent_size=value)
++
++    def test_default_profiles_leave_tiling_disabled(self):
++        config = MikuConfig()
++        self.assertEqual(config.miku_vae_decode_tile_latent_size, 0)
++        self.assertEqual(config.pbr_vae_decode_tile_latent_size, 0)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/utils/miku_multiview_utils.py b/utils/miku_multiview_utils.py
+--- a/utils/miku_multiview_utils.py	2026-12-13 01:54:08.000000000 +0000
++++ b/utils/miku_multiview_utils.py	2026-12-13 11:50:34.420017229 +0000
+@@ -368,6 +368,8 @@
+         self.block_compatibility_report = install_miku_block_compatibility(transformer)
+         self.pipeline = FluxMVKleinPipeline.from_pretrained(
+             pretrained, transformer=transformer, torch_dtype=dtype, local_files_only=local_only)
++        self.pipeline._miku_vae_decode_tile_latent_size = int(
++            getattr(config, "miku_vae_decode_tile_latent_size", 0) or 0)
+         if self.pipeline.vae_scale_factor * 2 != 16:
+             raise ValueError("The copied Miku pipeline requires a 16-pixel latent token grid "
+                              "and 4096 reference tokens; use the FLUX.2 Klein base checkpoint")
+diff --git a/utils/miku_pbr_utils.py b/utils/miku_pbr_utils.py
+--- a/utils/miku_pbr_utils.py	2026-12-13 01:54:08.000000000 +0000
++++ b/utils/miku_pbr_utils.py	2026-12-13 11:50:34.420348967 +0000
+@@ -224,6 +224,8 @@
+                 if loaded.shape != value.shape or not torch.equal(loaded, value.to(loaded.dtype)):
+                     raise ValueError(f"DINO projection was not completely restored: {key}")
+             self.pipeline.dino_encoder.eval().requires_grad_(False)
++            self.pipeline._miku_vae_decode_tile_latent_size = int(
++                getattr(config, "pbr_vae_decode_tile_latent_size", 0) or 0)
+             if config.pbr_vae_tiling:
+                 self.pipeline.vae.enable_tiling()
+             else:

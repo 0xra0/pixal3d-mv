@@ -52,3 +52,6 @@ dev/safehair/SAFE-Hair-Code/
 # local clones of upstream repos (mirror only)
 dev/kandsr/ComfyUI-Kandinsky-Image-SR-2-0/
 dev/kandsr/kandinsky-image-sr/
+
+# MIKU is cloned and populated with ~20 GB of weights by setup_miku.sh
+dev/miku/MIKU/

@@ -35,6 +35,52 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         Kandinsky ImageSR 2.0 one-step diffusion SR (works on
                                                         gfx1030; creativity 0 = closest to input)
                                                         -> output/KandinskySR/<name>_sr_<factor>.png
+  pa.py ideo <name> "<prompt>" [seed] [--preset turbo|default|quality] [--size N] [--steps N]
+                                                        Ideogram 4.6 GGUF text-to-image (local, ROCm; single-pass,
+                                                        Qwen3-VL-8B text encoder, Flux2 VAE; run setup_ideogram.sh
+                                                        once first). Structured JSON prompts supported.
+                                                        -> output/Ideogram46/<name>.png
+  pa.py sam31 <name> <image.png> "<object>" [--threshold N] [--refine N] [--ckpt NAME]
+                                                        SAM 3.1 open-vocabulary segmentation (ComfyUI native nodes):
+                                                        text prompt -> detected-object mask -> RGBA cutout on the
+                                                        original image; run setup_sam31.sh once first (1.75 GB
+                                                        checkpoint). Multi-object syntax: "cake:2, window:4".
+                                                        -> input/<name>_sam31.png (RGBA)
+  pa.py alpha <name> "<prompt>" [seed] [--size N] [--steps N] [--adapter NAME]
+                                                        AlphaAnything: text -> single transparent RGBA layer
+                                                        (FLUX.2 Klein + t2rgba adapter, native ComfyUI nodes);
+                                                        run setup_alphaanything.sh once first, then restart ComfyUI.
+                                                        -> output/AlphaAnything/<name>.png (RGBA)
+  pa.py marigold <name> <image.png> [--modality depth|normals|albedo] [--checkpoint NAME] [--max-side N] [--seed N]
+                                                        Marigold V2: one image -> depth (colormap), surface normals,
+                                                        or albedo in one diffusion step. Uses the rig's Qwen-Image-Edit
+                                                        GGUF + Qwen VAE; run setup_marigold.sh once first, then restart
+                                                        ComfyUI. -> output/MarigoldV2/<name>.png
+  pa.py moge <name> <image.png> [--mode depth_colored|depth|normal|mask|mesh] [--checkpoint NAME]
+                                                        MoGe monocular geometry (ComfyUI native nodes): one image ->
+                                                        colored/raw depth, normal, mask preview, or a textured GLB;
+                                                        run setup_moge.sh once first. -> output/MoGe/<name>.png|.glb
+  pa.py pbrfusion4 <name> <image.png> [--intensity-blend F] [--opengl] [--no-optimize]
+                                                        [--bilateral-d N] [--sigma-color F] [--sigma-space F] [--scharr F]
+                                                        PBRFusion4: one baked texture -> depth, filtered depth, normal,
+                                                        Scharr normal and intensity maps (deterministic, no seed);
+                                                        run setup_pbrfusion4.sh once first, then restart ComfyUI.
+                                                        -> output/PBRFusion4/<name>_<kind>.png (5 files)
+  pa.py miku <name> <mesh.glb> <reference.png> [--seed N] [--steps N] [--pbr-steps N]
+                                               [--pbr-mode pack|nonpack] [--resolution N] [--render-size N]
+                                               [--texture-size N] [--guidance F] [--prompt TEXT]
+                                               [--offload none|model|sequential] [--albedo-only] [--mv-only]
+                                               [--no-glb] [--turbo]
+                                               MIKU (SIGGRAPH Asia 2026): reference image + mesh -> albedo/MR maps
+                                               baked into a PBR GLB; standalone CUDA pipeline on ROCm, not ComfyUI.
+                                               Defaults to 512px views with tiled VAE decode (setup_miku.sh patch).
+                                               Run setup_miku.sh once first. -> output/Miku/<name>/
+  pa.py skintokens <name> <mesh.glb> [--seed N] [--num-beams N] [--top-k N] [--top-p F] [--temperature F]
+                                                        [--repetition-penalty F] [--use-skeleton] [--bones NAME]
+                                                        [--postprocess] [--style NAME] [--checkpoint NAME]
+                                                        SkinTokens/TokenRig: character mesh -> predicted skeleton +
+                                                        skin weights -> rigged GLB; run setup_skintokens.sh once first,
+                                                        then restart ComfyUI. -> output/SkinTokens/<name>.glb
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
                                                         in its own env; setup_hi3d.sh) -> output/3D/<name>_hi3d.glb,
@@ -888,6 +934,488 @@ def upscale(name, image=None, factor="x2", creativity=0, tile=1024, out_size=Non
     return out
 
 
+# Ideogram 4.6 samples tune mu with the resolution preset: Turbo 12 steps / mu 0.5,
+# Default 20 / mu 0.0, Quality 48 / mu 0.0 (from Rebel AI's published workflow).
+IDEOGRAM_PRESETS = {"turbo": (12, 0.5, 1.75), "default": (20, 0.0, 1.75), "quality": (48, 0.0, 1.5)}
+
+
+def ideo(name, prompt, seed=None, preset="turbo", width=1024, height=1024, steps=None, unet=None):
+    """Ideogram 4.6 GGUF text-to-image -> output/Ideogram46/<name>.png.
+
+    Local ROCm path: GGUF UNET + the rig's Qwen3-VL-8B text encoder + Flux2 VAE, single-pass
+    BasicGuider (CFG 1), Ideogram4Scheduler. Run setup_ideogram.sh once first. Structured JSON
+    prompts (Ideogram's caption format) are supported by passing a JSON string as `prompt`.
+    See dev/IDEOGRAM46_ROCM.md.
+    """
+    preset = preset.lower()
+    if preset not in IDEOGRAM_PRESETS:
+        sys.exit(f"unknown Ideogram preset {preset!r}; choose from {', '.join(IDEOGRAM_PRESETS)}")
+    p = wf("ideogram46_t2i.json")
+    p["4"]["inputs"]["text"] = prompt
+    p["7"]["inputs"]["noise_seed"] = new_seed(seed)
+    pst, mu, std = IDEOGRAM_PRESETS[preset]
+    p["10"]["inputs"]["steps"] = int(steps) if steps is not None else pst
+    p["10"]["inputs"]["mu"] = mu
+    p["10"]["inputs"]["std"] = std
+    for nid in ("9", "10"):
+        p[nid]["inputs"]["width"] = int(width)
+        p[nid]["inputs"]["height"] = int(height)
+    if unet:
+        p["1"]["inputs"]["unet_name"] = unet
+    p["13"]["inputs"]["filename_prefix"] = f"Ideogram46/{name}"
+    print("  prompt:", prompt[:120], f"[{preset}, {p['10']['inputs']['steps']} steps, {width}x{height}]")
+    files = run(p, "ideo")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("Ideogram produced no PNG")
+    out_dir = os.path.join(COMFY, "output", "Ideogram46")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    print("  image:", out)
+    return out
+
+
+def sam31(name, image, objects, threshold=0.5, refine=2, ckpt=None):
+    """SAM 3.1 open-vocabulary segmentation -> input/<name>_sam31.png (RGBA cutout on the original image).
+
+    Uses ComfyUI's native SAM3 nodes (v0.38+): CheckpointLoaderSimple auto-detects the SAM3.1
+    architecture, CLIPTextEncode embeds the object phrase (max 32 tokens; "obj:N" limits
+    detections), SAM3_Detect produces the mask, InvertMask + JoinImageWithAlpha apply it as
+    alpha. Run setup_sam31.sh once first. See dev/SAM31_ROCM.md.
+    """
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not os.path.isfile(os.path.join(COMFY, "models", "checkpoints", "sam3.1_multiplex_fp16.safetensors")):
+        sys.exit("no SAM 3.1 checkpoint - run setup_sam31.sh once first")
+    dst = f"pa_{name}_sam31_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("sam31_segment.json")
+    p["1"]["inputs"]["image"] = dst
+    p["3"]["inputs"]["text"] = objects
+    p["4"]["inputs"]["threshold"] = float(threshold)
+    p["4"]["inputs"]["refine_iterations"] = int(refine)
+    if ckpt:
+        p["2"]["inputs"]["ckpt_name"] = ckpt
+    p["7"]["inputs"]["filename_prefix"] = f"SAM31/{name}"
+    print("  image:", image, f"objects: {objects!r}, threshold {threshold}, refine {refine}")
+    files = run(p, "sam31")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("SAM 3.1 produced no PNG")
+    out = os.path.join(COMFY, "input", f"{name}_sam31.png")
+    if os.path.exists(out):
+        shutil.copy2(out, out + ".prev")
+    if os.path.abspath(produced[-1]) != os.path.abspath(out):
+        shutil.move(produced[-1], out)
+    from PIL import Image as PImage
+    mode = PImage.open(out).mode
+    print("  segmented:", out, f"({mode})")
+    if mode != "RGBA":
+        print("  WARNING: output is not RGBA - check JoinImageWithAlpha")
+    return out
+
+
+ALPHA_DEFAULT_ADAPTER = "flux2_klein_base_9b_t2rgba"
+
+
+def alpha(name, prompt, seed=None, size=1024, steps=4, adapter=ALPHA_DEFAULT_ADAPTER):
+    """AlphaAnything text-to-RGBA -> output/AlphaAnything/<name>.png (single transparent layer).
+
+    Uses supElement's native ComfyUI nodes with WLuLi's t2rgba adapter on the rig's FLUX.2 Klein
+    GGUF, Flux2 VAE and Qwen3-8B text encoder. Run setup_alphaanything.sh once first and restart
+    ComfyUI so the new nodes register. See dev/ALPHAANYTHING_ROCM.md.
+    """
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI_Alpha_Anything")
+    if not os.path.isdir(pack):
+        sys.exit("no AlphaAnything node pack - run setup_alphaanything.sh once first, then restart ComfyUI")
+    adapter_dir = os.path.join(COMFY, "models", "alphaanything", adapter)
+    if not all(os.path.isfile(os.path.join(adapter_dir, f)) for f in
+               ("adapter_config.json", "pytorch_lora_weights.safetensors", "alpha_decoder.safetensors")):
+        sys.exit(f"no AlphaAnything adapter {adapter!r} - run setup_alphaanything.sh once first")
+    p = wf("alphaanything_t2rgba.json")
+    p["4"]["inputs"]["text"] = prompt
+    p["5"]["inputs"]["adapter"] = adapter
+    p["6"]["inputs"]["seed"] = new_seed(seed)
+    p["6"]["inputs"]["steps"] = int(steps)
+    p["9"]["inputs"]["width"] = int(size)
+    p["9"]["inputs"]["height"] = int(size)
+    p["8"]["inputs"]["filename_prefix"] = f"AlphaAnything/{name}"
+    print("  prompt:", prompt[:120], f"[{adapter}, {steps} steps, {size}x{size}]")
+    files = run(p, "alpha")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("AlphaAnything produced no PNG")
+    out_dir = os.path.join(COMFY, "output", "AlphaAnything")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    from PIL import Image as PImage
+    mode = PImage.open(out).mode
+    print("  image:", out, f"({mode})")
+    if mode != "RGBA":
+        print("  WARNING: output is not RGBA - check AlphaAnythingVaeDecode")
+    return out
+
+
+# Marigold V2: released depth parameterizations whose values shrink with distance.
+MARIGOLD_DISPARITY = {"Disparity-base", "Disparity-layered"}
+MARIGOLD_MODALITIES = ("depth", "normals", "albedo")
+MARIGOLD_DEFAULT_DEPTH = "Log-stage2"
+MARIGOLD_EMBED_PREFIX = {"depth": "qwen_edit_2509_qwen_depth_realimg512",
+                         "normals": "qwen_edit_2509_qwen_normals_dummy512",
+                         "albedo": "qwen_edit_2509_qwen_albedo_rgb_dummy512"}
+
+
+MOGE_DEFAULT_MODEL = "moge_2_vitl_normal_fp16.safetensors"
+MOGE_RENDER_MODES = ("depth_colored", "depth", "normal", "mask")
+MOGE_RENDER_NODES = ("4", "5")
+MOGE_MESH_NODES = ("6", "7")
+
+# The node emits five images in this order; SaveImage nodes 3..7 mirror the indices.
+PBRFUSION4_KINDS = ("depth", "depth_filtered", "normal", "normal_scharr", "intensity")
+
+SKINTOKENS_DEFAULT_MODEL = "skintokens_bf16.safetensors"
+SKINTOKENS_BONE_NAMES = ("articulated", "mixamo", "ue5", "vroid")
+SKINTOKENS_STYLES = ("articulation", "vroid", "rignet")
+
+
+def skintokens(name, mesh, seed=0, num_beams=10, top_k=5, top_p=0.95, temperature=1.0,
+               repetition_penalty=2.0, use_skeleton=False, bone_names="articulated",
+               postprocess=False, skeleton_style="articulation", model=SKINTOKENS_DEFAULT_MODEL):
+    """SkinTokens/TokenRig auto-rigging: mesh -> rigged GLB -> output/SkinTokens/<name>.glb.
+
+    Aero-Ex's dependency-free ComfyUI port predicts a skeleton and per-vertex skin weights
+    from a character mesh with Qwen3-0.6B + a SkinTokens FSQ VAE. glTF input keeps its
+    materials, textures and node hierarchy; only bones/skin are added. Run setup_skintokens.sh
+    once first and restart ComfyUI. See dev/SKINTOKENS_ROCM.md.
+    """
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    if bone_names not in SKINTOKENS_BONE_NAMES:
+        sys.exit(f"unknown bone_names {bone_names!r}; choose from {', '.join(SKINTOKENS_BONE_NAMES)}")
+    if skeleton_style not in SKINTOKENS_STYLES:
+        sys.exit(f"unknown skeleton_style {skeleton_style!r}; choose from {', '.join(SKINTOKENS_STYLES)}")
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI-SkinTokens")
+    if not os.path.isdir(pack):
+        sys.exit("no SkinTokens node pack - run setup_skintokens.sh once first, then restart ComfyUI")
+    if not os.path.isfile(os.path.join(COMFY, "models", "checkpoints", model)):
+        sys.exit(f"no SkinTokens checkpoint {model!r} - run setup_skintokens.sh once first")
+    dst = f"pa_{name}_skintokens_in.glb"
+    shutil.copy(mesh, os.path.join(COMFY, "input", "3d", dst))
+    p = wf("skintokens_rig.json")
+    p["1"]["inputs"]["model_file"] = f"3d/{dst}"
+    p["2"]["inputs"]["model_name"] = model
+    gen = p["3"]["inputs"]
+    gen["seed"] = int(seed) % (1 << 64)
+    gen["num_beams"] = int(num_beams)
+    gen["top_k"] = int(top_k)
+    gen["top_p"] = float(top_p)
+    gen["temperature"] = float(temperature)
+    gen["repetition_penalty"] = float(repetition_penalty)
+    gen["use_skeleton"] = bool(use_skeleton)
+    gen["bone_names"] = bone_names
+    gen["postprocess"] = bool(postprocess)
+    gen["skeleton_style"] = skeleton_style
+    p["4"]["inputs"]["filename_prefix"] = f"3d/skintokens_{name}"
+    print("  mesh:", mesh, f"[model {model}, seed {seed}, {num_beams} beams, bones {bone_names}, style {skeleton_style}]")
+    files = run(p, "skintokens")
+    produced = [f for f in files if f.lower().endswith(".glb")]
+    if not produced:
+        sys.exit("SkinTokens produced no GLB")
+    out_dir = os.path.join(HERE, "output", "SkinTokens")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.glb")
+    shutil.copy2(produced[-1], out)
+    print("  rigged mesh:", out)
+    return out
+
+
+def pbrfusion4(name, image, intensity_blend=0.30, opengl_normal=False, optimize=True,
+               bilateral_d=10, bilateral_sigma_color=50.0, bilateral_sigma_space=50.0, scharr_scale_xy=1.0):
+    """PBRFusion4 baked-texture maps -> output/PBRFusion4/<name>_<kind>.png (5 images).
+
+    One image -> depth, bilateral-filtered depth, normal, Scharr normal and intensity maps.
+    Deterministic (no seed). Run setup_pbrfusion4.sh once first and restart ComfyUI.
+    See dev/PBRFUSION4_ROCM.md.
+    """
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    pack = os.path.join(COMFY, "custom_nodes", "COMFYUI-PBRFusion4")
+    if not os.path.isdir(pack):
+        sys.exit("no PBRFusion4 node pack - run setup_pbrfusion4.sh once first, then restart ComfyUI")
+    model = os.path.join(COMFY, "models", "pbrfusion4", "PBRFusion4.safetensors")
+    if not os.path.isfile(model):
+        sys.exit("no PBRFusion4 checkpoint - run setup_pbrfusion4.sh once first")
+    dst = f"pa_{name}_pbrfusion4_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("pbrfusion4_depth_normal.json")
+    p["1"]["inputs"]["image"] = dst
+    gen = p["2"]["inputs"]
+    gen["intensity_blend"] = float(intensity_blend)
+    gen["opengl_normal"] = bool(opengl_normal)
+    gen["optimize"] = bool(optimize)
+    gen["bilateral_d"] = int(bilateral_d)
+    gen["bilateral_sigma_color"] = float(bilateral_sigma_color)
+    gen["bilateral_sigma_space"] = float(bilateral_sigma_space)
+    gen["scharr_scale_xy"] = float(scharr_scale_xy)
+    for i, kind in enumerate(PBRFUSION4_KINDS):
+        p[str(3 + i)]["inputs"]["filename_prefix"] = f"PBRFusion4/{name}_{kind}"
+    print("  image:", image, f"[blend {intensity_blend}, {'OpenGL' if opengl_normal else 'DirectX'} normals, "
+          f"optimize {optimize}]")
+    files = run(p, "pbrfusion4")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("PBRFusion4 produced no PNG")
+    out_dir = os.path.join(HERE, "output", "PBRFusion4")
+    os.makedirs(out_dir, exist_ok=True)
+    out = []
+    for kind in PBRFUSION4_KINDS:
+        match = next((f for f in produced if os.path.basename(f).startswith(f"{name}_{kind}_")), None)
+        if match is None:
+            sys.exit(f"PBRFusion4 produced no {kind} map")
+        dest = os.path.join(out_dir, f"{name}_{kind}.png")
+        shutil.copy2(match, dest)
+        out.append(dest)
+    print("  images:", ", ".join(out))
+    return out
+
+
+def moge(name, image, mode="depth_colored", model=MOGE_DEFAULT_MODEL, resolution=9, fov=0.0,
+         batch_size=1, decimation=1, threshold=0.04, texture=True):
+    """MoGe monocular geometry (native ComfyUI nodes) -> output/MoGe/<name>.png or .glb.
+
+    One image -> geometry packet -> either a rendered depth/normal/mask preview or a
+    triangulated textured mesh. Run setup_moge.sh once first to fetch the weights.
+    See dev/MOGE_ROCM.md.
+    """
+    mode = mode.lower()
+    mesh = mode == "mesh"
+    if not mesh and mode not in MOGE_RENDER_MODES:
+        sys.exit(f"unknown MoGe mode {mode!r}; choose from {', '.join(MOGE_RENDER_MODES)}, mesh")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    model_path = os.path.join(COMFY, "models", "geometry_estimation", model)
+    if not os.path.isfile(model_path):
+        sys.exit(f"no MoGe checkpoint {model!r} - run setup_moge.sh once first")
+    dst = f"pa_{name}_moge_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("moge_geometry.json")
+    p["1"]["inputs"]["image"] = dst
+    p["2"]["inputs"]["model_name"] = model
+    p["3"]["inputs"]["resolution_level"] = int(resolution)
+    p["3"]["inputs"]["fov_x_degrees"] = float(fov)
+    p["3"]["inputs"]["batch_size"] = int(batch_size)
+    if mesh:
+        p["6"]["inputs"]["decimation"] = int(decimation)
+        p["6"]["inputs"]["discontinuity_threshold"] = float(threshold)
+        p["6"]["inputs"]["texture"] = bool(texture)
+        p["7"]["inputs"]["filename_prefix"] = f"MoGe/{name}"
+        for nid in MOGE_RENDER_NODES:
+            del p[nid]
+        ext = ".glb"
+    else:
+        p["4"]["inputs"]["output"] = "normal_opengl" if mode == "normal" else mode
+        p["5"]["inputs"]["filename_prefix"] = f"MoGe/{name}"
+        for nid in MOGE_MESH_NODES:
+            del p[nid]
+        ext = ".png"
+    detail = f"mesh, decimation {decimation}" if mesh else f"{mode}, resolution {resolution}"
+    print("  image:", image, f"[model {model}, {detail}]")
+    files = run(p, "moge")
+    produced = [f for f in files if f.lower().endswith(ext)]
+    if not produced:
+        sys.exit(f"MoGe produced no {ext.lstrip('.').upper()}")
+    out_dir = os.path.join(HERE, "output", "MoGe")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}{ext}")
+    shutil.copy2(produced[-1], out)
+    print("  image:" if not mesh else "  mesh:", out)
+    return out
+
+
+def marigold(name, image, modality="depth", depth_checkpoint=MARIGOLD_DEFAULT_DEPTH,
+             max_side=1024, seed=2025, lora=None, unet=None, vae=None):
+    """Marigold V2 single-step depth/normals/albedo -> output/MarigoldV2/<name>.png.
+
+    Frozen Qwen-Image-Edit GGUF DiT + a modality LoRA with its fine-tuned VAE decoder;
+    the LoRA checkpoint stands in for the text encoder through precomputed prompt embeddings.
+    Run setup_marigold.sh once first and restart ComfyUI. See dev/MARIGOLDV2_ROCM.md.
+    """
+    modality = modality.lower()
+    if modality not in MARIGOLD_MODALITIES:
+        sys.exit(f"unknown Marigold modality {modality!r}; choose from {', '.join(MARIGOLD_MODALITIES)}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if modality == "depth" and lora is None:
+        lora = f"marigoldv2-depth-{depth_checkpoint}.safetensors"
+    elif lora is None:
+        lora = f"marigoldv2-{modality}.safetensors"
+    pack = os.path.join(COMFY, "custom_nodes", "ComfyUI-Marigold-v2")
+    if not os.path.isdir(pack):
+        sys.exit("no Marigold V2 node pack - run setup_marigold.sh once first, then restart ComfyUI")
+    lora_path = os.path.join(COMFY, "models", "loras", lora)
+    if not os.path.isfile(lora_path):
+        sys.exit(f"no Marigold LoRA {lora!r} - run setup_marigold.sh once first")
+    embed_dir = os.path.join(COMFY, "models", "marigold-v2", "Marigold-V2", "qwen_text_embeddings")
+    prefix = MARIGOLD_EMBED_PREFIX[modality]
+    if not all(os.path.isfile(os.path.join(embed_dir, f"{prefix}_prompt_{suffix}.pt"))
+               for suffix in ("embeds", "mask")):
+        sys.exit(f"no Marigold prompt embeddings for {modality} - run setup_marigold.sh once first")
+    dst = f"pa_{name}_marigold_in.png"
+    shutil.copy(image, os.path.join(COMFY, "input", dst))
+    p = wf("marigold_v2_predict.json")
+    p["1"]["inputs"]["image"] = dst
+    if unet:
+        p["2"]["inputs"]["unet_name"] = unet
+    if vae:
+        p["3"]["inputs"]["vae_name"] = vae
+    p["4"]["inputs"]["lora_name"] = lora
+    p["4"]["inputs"]["modality"] = modality
+    p["4"]["inputs"]["depth_parameterization"] = ("disparity" if depth_checkpoint in MARIGOLD_DISPARITY
+                                                   else "log_or_linear")
+    p["5"]["inputs"]["max_side"] = int(max_side)
+    p["5"]["inputs"]["encoder_seed"] = int(seed)
+    if modality == "depth":
+        p["7"]["inputs"]["images"] = ["6", 0]  # raw depth -> Spectral_r colormap
+    else:
+        # Predict's `image` is already the normals/albedo visualization; the colorizer
+        # rejects non-depth raw predictions.
+        for nid in ("6",):
+            del p[nid]
+        p["7"]["inputs"]["images"] = ["5", 0]
+    p["7"]["inputs"]["filename_prefix"] = f"MarigoldV2/{name}"
+    print("  image:", image, f"[{modality}/{depth_checkpoint if modality == 'depth' else modality}, "
+          f"max_side {max_side}, seed {seed}]")
+    files = run(p, "marigold")
+    produced = [f for f in files if f.endswith(".png")]
+    if not produced:
+        sys.exit("Marigold V2 produced no PNG")
+    out_dir = os.path.join(HERE, "output", "MarigoldV2")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{name}.png")
+    shutil.copy2(produced[-1], out)
+    print("  image:", out)
+    return out
+
+
+MIKU_REPO = os.environ.get("PA_MIKU_REPO", os.path.join(HERE, "dev", "miku", "MIKU"))
+MIKU_PBR_MODES = ("pack", "nonpack")
+
+
+def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
+         resolution=512, render_size=512, texture_size=1024, guidance=None,
+         prompt=None, albedo_only=False, mv_only=False, no_glb=False, turbo=False,
+         offload="sequential", config=None):
+    """MIKU PBR generation: reference image + mesh -> UV albedo/MR maps baked into a PBR GLB.
+
+    MIKU (DreamTechAI/MIKU, SIGGRAPH Asia 2026) is a standalone CUDA pipeline, not a ComfyUI
+    node pack: albedo prediction -> metallic/roughness -> UV baking/inpainting -> OBJ/GLB export.
+    This runs its own infer_miku.py in the ComfyUI env with the ROCm HIP kernel fixes from
+    setup_miku.sh, then copies the GLB and the albedo/roughness/metallic maps into
+    output/Miku/<name>/. See dev/MIKU_ROCM.md. Run setup_miku.sh once first.
+    Views default to 512px. Setup applies the tiled VAE decode patch (32 latent pixels /
+    256px output): a single full-size fp16 decoder convolution resets gfx1030 here.
+    """
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    # MIKU runs with cwd=MIKU_REPO; resolve caller-relative input paths first.
+    mesh, image = os.path.abspath(mesh), os.path.abspath(image)
+    if pbr_mode not in MIKU_PBR_MODES:
+        sys.exit(f"unknown pbr_mode {pbr_mode!r}; choose from {', '.join(MIKU_PBR_MODES)}")
+    if not os.path.isdir(MIKU_REPO):
+        sys.exit("no MIKU checkout - run setup_miku.sh once first")
+    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
+        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
+    runner = os.path.join(MIKU_REPO, "infer_miku.py")
+    if not os.path.isfile(runner):
+        sys.exit(f"missing {runner} - rerun setup_miku.sh")
+    weights = os.path.join(MIKU_REPO, "checkpoints")
+    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
+                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
+                "flux2-klein-base-9b/model_index.json")
+    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
+    if missing:
+        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
+    out_dir = os.path.join(HERE, "output", "Miku", name)
+    os.makedirs(out_dir, exist_ok=True)
+    out_obj = os.path.join(out_dir, "textured_mesh.obj")
+    args = [PY, runner, "--mesh", mesh, "--image", image, "--output", out_obj,
+            "--seed", str(seed), "--steps", str(steps), "--pbr-steps", str(pbr_steps),
+            "--pbr-mode", pbr_mode, "--resolution", str(resolution),
+            "--render-size", str(render_size), "--texture-size", str(texture_size)]
+    if guidance is not None:  # otherwise keep the config's value (Turbo uses 1.0)
+        args += ["--guidance", str(guidance)]
+    if config:
+        config_path = config if os.path.isabs(config) else os.path.join(MIKU_REPO, config)
+        args += ["--config", config_path]
+    elif turbo:
+        args += ["--config", os.path.join(MIKU_REPO, "cfgs", "miku_turbo.yaml")]
+    elif os.path.isfile(os.path.join(MIKU_REPO, "cfgs", "miku_gfx1030.yaml")):
+        # gfx1030 has math-only SDPA; the default 2048px canvas OOMs on 16 GB.
+        args += ["--config", os.path.join(MIKU_REPO, "cfgs", "miku_gfx1030.yaml")]
+    if prompt:
+        args += ["--prompt", prompt]
+    if albedo_only:
+        args.append("--albedo-only")
+    if mv_only:
+        args.append("--mv-only")
+    if no_glb:
+        args.append("--no-glb")
+    if offload:
+        args += ["--offload", offload]
+    # dev/miku/sitecustomize.py disables peft 0.19's broken gptqmodel probe (gptqmodel is
+    # installed here without optimum, and that probe raises instead of returning False
+    # during MIKU's LoRA load). It must come first on PYTHONPATH so Python imports it.
+    miku_env_dir = os.path.join(HERE, "dev", "miku")
+    env = dict(os.environ, PYTHONPATH=f"{miku_env_dir}{os.pathsep}{MIKU_REPO}{os.pathsep}{COMFY}/.runtime-deps"
+               f"{os.pathsep}{os.environ.get('PYTHONPATH', '')}",
+               ROCM_HOME="/opt/rocm-10.2.0", PYTORCH_ROCM_ARCH="gfx1030",
+               # gfx1030 MIOpen's cached algo selection faults on the fp16 VAE decode
+               # convolutions (the same issue that broke InvSR/BEN3); fast-find is exact.
+               MIOPEN_FIND_MODE="3",
+               PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    print("  mesh:", mesh, "reference:", image,
+          f"[seed {seed}, {steps} albedo / {pbr_steps} PBR steps, {pbr_mode}, {texture_size}px UV]", flush=True)
+    r = subprocess.run(args, cwd=MIKU_REPO, env=env)
+    if r.returncode != 0:
+        sys.exit("MIKU inference failed - see the log above")
+    # infer_miku.py writes textured_mesh.glb next to the OBJ plus loose PNG maps in the debug dir.
+    glb = os.path.join(out_dir, "textured_mesh.glb")
+    if os.path.exists(glb):
+        shutil.copy2(glb, os.path.join(out_dir, f"{name}_pbr.glb"))  # don't destroy the last result
+        print("  GLB:", glb)
+    else:
+        # Some MIKU versions name the export after --output; find any fresh GLB under the out dir.
+        found = glob.glob(os.path.join(out_dir, "*.glb"))
+        if not found:
+            sys.exit("MIKU produced no GLB - check the inference log")
+        glb = max(found, key=os.path.getmtime)
+    for kind in ("albedo", "roughness", "metallic"):
+        # maps may sit next to the OBJ or in <stem>_debug/. Match the suffix, not just
+        # the kind anywhere in the name: MIKU also writes a combined
+        # `textured_mesh_metallic_roughness.png`, which must not become either map.
+        # Exclude this integration's own copies from earlier runs: otherwise a rerun
+        # picks the stale `<name>_<kind>.png` and copies it onto itself.
+        dest = os.path.join(out_dir, f"{name}_{kind}.png")
+        candidates = glob.glob(os.path.join(out_dir, f"*{kind}.png")) + \
+                     glob.glob(os.path.join(out_dir, "**", f"*{kind}.png"), recursive=True)
+        candidates = [p for p in candidates if os.path.abspath(p) != os.path.abspath(dest)]
+        if kind == "roughness":
+            candidates = [p for p in candidates if "metallic" not in os.path.basename(p).lower()]
+        if kind == "albedo" and not candidates:
+            # MIKU's UV albedo atlas is exported as <output stem>.png, without "albedo".
+            atlas = os.path.join(out_dir, "textured_mesh.png")
+            if os.path.isfile(atlas):
+                candidates = [atlas]
+        if candidates:
+            shutil.copy2(max(candidates, key=os.path.getmtime), dest)
+    print("  output:", out_dir)
+    return glb
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -997,7 +1525,16 @@ def check():
                 "text_encoders/Qwen3-VL-8B-Instruct-mmproj-F16.gguf", "diffusion_models/flux-2-klein-base-9b-Q8_0.gguf",
                 "text_encoders/Qwen3-8B-Q8_0.gguf", "vae/flux2-vae.safetensors", "loras/ultratex_flux2.safetensors",
                 "loras/ultratex_flux2_mr.safetensors", "ultratex/ultratex_flux2_decoder.pt",
-                "background_removal/birefnet.safetensors", "background_removal/isnet-general-use.onnx"):
+                "background_removal/birefnet.safetensors", "background_removal/isnet-general-use.onnx",
+                "checkpoints/sam3.1_multiplex_fp16.safetensors",
+                "alphaanything/flux2_klein_base_9b_t2rgba/alpha_decoder.safetensors",
+                "loras/marigoldv2-depth-Log-stage2.safetensors",
+                "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+                "pbrfusion4/PBRFusion4.safetensors",
+                "checkpoints/skintokens_bf16.safetensors",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_depth_realimg512_prompt_embeds.pt",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_normals_dummy512_prompt_embeds.pt",
+                "marigold-v2/Marigold-V2/qwen_text_embeddings/qwen_edit_2509_qwen_albedo_rgb_dummy512_prompt_embeds.pt"):
         # same two places setup_models.sh accepts: models/<type>/ and the models/unet/ fallback
         ok = any(os.path.exists(os.path.join(M, d, rel)) for d in ("", "unet"))
         print(("ok   " if ok else "MISSING ") + rel)
@@ -1235,7 +1772,8 @@ if __name__ == "__main__":
     configure_from_argv(sys.argv)
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
-                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1306,6 +1844,89 @@ if __name__ == "__main__":
         creat = int(rest[rest.index("--creativity") + 1]) if "--creativity" in rest else 0
         tile = int(rest[rest.index("--tile") + 1]) if "--tile" in rest else 1024
         upscale(name, img, factor, creat, tile)
+    elif cmd == "ideo":
+        rest = a[2:]
+        prompt = a[2]
+        value_flags = {"--preset", "--size", "--steps", "--unet"}
+        seed = next((x for i, x in enumerate(rest) if x.isdigit() and
+                     (i == 0 or rest[i - 1] not in value_flags)), None)
+        preset = rest[rest.index("--preset") + 1] if "--preset" in rest else "turbo"
+        size = int(rest[rest.index("--size") + 1]) if "--size" in rest else 1024
+        steps = int(rest[rest.index("--steps") + 1]) if "--steps" in rest else None
+        unet = rest[rest.index("--unet") + 1] if "--unet" in rest else None
+        ideo(name, prompt, seed, preset, size, size, steps, unet)
+    elif cmd == "sam31":
+        rest = a[2:]
+        threshold = float(next((x.split("=", 1)[1] for x in rest if x.startswith("--threshold=")), 0.5))
+        refine = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--refine=")), 2))
+        ckpt = next((x.split("=", 1)[1] for x in rest if x.startswith("--ckpt=")), None)
+        sam31(name, a[2], a[3] if len(a) > 3 else "object", threshold, refine, ckpt)
+    elif cmd == "alpha":
+        rest = a[3:]
+        adapter = next((x.split("=", 1)[1] for x in rest if x.startswith("--adapter=")), ALPHA_DEFAULT_ADAPTER)
+        size = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--size=")), 1024))
+        steps = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--steps=")), 4))
+        seed = next((x for x in rest if x.isdigit() and not x.startswith("--")), None)
+        alpha(name, a[2], seed, size, steps, adapter)
+    elif cmd == "marigold":
+        rest = a[3:]
+        value_flags = {"--modality", "--checkpoint", "--max-side", "--seed", "--lora", "--unet", "--vae"}
+        modality = next((x.split("=", 1)[1] for x in rest if x.startswith("--modality=")), "depth")
+        checkpoint = next((x.split("=", 1)[1] for x in rest if x.startswith("--checkpoint=")), MARIGOLD_DEFAULT_DEPTH)
+        max_side = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--max-side=")), 1024))
+        seed = int(next((x.split("=", 1)[1] for x in rest if x.startswith("--seed=")), 2025))
+        lora = next((x.split("=", 1)[1] for x in rest if x.startswith("--lora=")), None)
+        unet = next((x.split("=", 1)[1] for x in rest if x.startswith("--unet=")), None)
+        vae = next((x.split("=", 1)[1] for x in rest if x.startswith("--vae=")), None)
+        marigold(name, a[2], modality, checkpoint, max_side, seed, lora, unet, vae)
+    elif cmd == "moge":
+        rest = a[3:]
+        def mv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        mode = mv("--mode", "depth_colored")
+        checkpoint = mv("--checkpoint", MOGE_DEFAULT_MODEL)
+        resolution = int(mv("--resolution", 9))
+        fov = float(mv("--fov", 0.0))
+        batch_size = int(mv("--batch-size", 1))
+        decimation = int(mv("--decimation", 1))
+        threshold = float(mv("--threshold", 0.04))
+        texture = mv("--texture", "true").lower() != "false"
+        moge(name, a[2], mode, checkpoint, resolution, fov, batch_size,
+             decimation=decimation, threshold=threshold, texture=texture)
+    elif cmd == "pbrfusion4":
+        rest = a[3:]
+        def mv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        pbrfusion4(name, a[2], intensity_blend=float(mv("--intensity-blend", 0.30)),
+                   opengl_normal="--opengl" in rest, optimize="--no-optimize" not in rest,
+                   bilateral_d=int(mv("--bilateral-d", 10)),
+                   bilateral_sigma_color=float(mv("--sigma-color", 50.0)),
+                   bilateral_sigma_space=float(mv("--sigma-space", 50.0)),
+                   scharr_scale_xy=float(mv("--scharr", 1.0)))
+    elif cmd == "skintokens":
+        rest = a[3:]
+        def skv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        glb = next((x for x in rest if x.lower().endswith((".glb", ".gltf", ".obj", ".stl"))), a[2])
+        skintokens(name, glb, seed=int(skv("--seed", 0)), num_beams=int(skv("--num-beams", 10)),
+                   top_k=int(skv("--top-k", 5)), top_p=float(skv("--top-p", 0.95)),
+                   temperature=float(skv("--temperature", 1.0)),
+                   repetition_penalty=float(skv("--repetition-penalty", 2.0)),
+                   use_skeleton="--use-skeleton" in rest, bone_names=skv("--bones", "articulated"),
+                   postprocess="--postprocess" in rest, skeleton_style=skv("--style", "articulation"),
+                   model=skv("--checkpoint", SKINTOKENS_DEFAULT_MODEL))
+    elif cmd == "miku":
+        rest = a[4:]
+        def mkv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        miku(name, a[2], a[3], seed=int(mkv("--seed", 0)), steps=int(mkv("--steps", 10)),
+             pbr_steps=int(mkv("--pbr-steps", 20)), pbr_mode=mkv("--pbr-mode", "pack"),
+             resolution=int(mkv("--resolution", 512)), render_size=int(mkv("--render-size", 512)),
+             texture_size=int(mkv("--texture-size", 1024)),
+             guidance=float(mkv("--guidance", "2.0")) if any(x.startswith("--guidance=") for x in rest) else None,
+             prompt=mkv("--prompt", None), albedo_only="--albedo-only" in rest,
+             mv_only="--mv-only" in rest, no_glb="--no-glb" in rest, turbo="--turbo" in rest,
+             offload=mkv("--offload", "sequential"), config=mkv("--config", None))
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"

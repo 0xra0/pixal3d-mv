@@ -261,6 +261,106 @@ $P pa.py upscale lantern render.png x4 --creativity 4    # 4 = default strength;
 
 One-time setup: `kandinsky_image_sr_2.0_fp8.safetensors` (4 GB) into `models/diffusion_models/`, FLUX.1 VAE as `models/vae/flux1_vae.safetensors` (see `dev/KANDINSR_ROCM.md` for the ungated source). x2/creativity-0 is pixel-faithful (+0.23 dB over bicubic measured); deep x4 invents detail by design. ~70 s per 1024-tile run.
 
+### Ideogram 4.6 GGUF text-to-image (local, ROCm)
+
+[Ideogram 4.6 Dev](https://huggingface.co/realrebelai/Ideogram-4.6-Dev_GGUFs) GGUF text-to-image runs locally on the RX 6800 — single-pass generation with the rig's Qwen3-VL-8B text encoder and Flux2 VAE, no API key needed:
+
+```bash
+$P ./setup_ideogram.sh                                  # once: GGUF + ComfyUI-GGUF arch patch, then restart ComfyUI
+$P pa.py ideo lantern "a glowing paper lantern on a wooden table, cinematic"
+$P pa.py ideo poster "a vintage travel poster" 42 --preset quality --size 1024
+```
+
+Result: `output/Ideogram46/<name>.png`. Presets: `turbo` (12 steps, default), `default` (20), `quality` (48); structured JSON prompts supported. One-time setup downloads the 11.7 GB Q8_0 GGUF (best quality; override with `IDEOGRAM_QUANT=...` for smaller quants) and adds `"ideogram"` to ComfyUI-GGUF's architecture allowlist — see `dev/IDEOGRAM46_ROCM.md` for details and the required text-encoder/VAE files.
+
+### SAM 3.1 open-vocabulary segmentation (local, ROCm)
+
+[SAM 3.1](https://huggingface.co/Comfy-Org/sam3.1) segments objects in an image from a short text phrase ("guitar", "cake:2, window:4") using ComfyUI's built-in SAM3 nodes — no custom node pack. One-time setup downloads the 1.75 GB fp16 checkpoint, then restart ComfyUI:
+
+```bash
+$P ./setup_sam31.sh                                      # once: checkpoint -> models/checkpoints/, then restart ComfyUI
+$P pa.py sam31 guitar path/to/photo.jpg "guitar"
+$P pa.py sam31 cakes path/to/photo.jpg "cake:2, window:4" --threshold=0.6 --refine=3
+```
+
+Result: `input/<name>_sam31.png` (RGBA, original image with everything except the detected object made transparent). The 32-token CLIP prompt accepts comma-separated subjects with `:N` to cap detections per subject. See `dev/SAM31_ROCM.md` for the workflow graph, flags and limitations.
+
+### AlphaAnything text-to-RGBA (local, ROCm)
+
+[AlphaAnything](https://huggingface.co/WLuLi/AlphaAnything) generates a single transparent RGBA layer from a text prompt, using [supElement's native ComfyUI nodes](https://github.com/supElement/ComfyUI_Alpha_Anything) and the FLUX.2 Klein `t2rgba` adapter. One-time setup clones the node pack and downloads the ~495 MB adapter; restart ComfyUI after it finishes:
+
+```bash
+$P ./setup_alphaanything.sh                              # once: node pack + adapter, then restart ComfyUI
+$P pa.py alpha butterfly "A delicate glass butterfly with translucent wings, isolated on a transparent background."
+$P pa.py alpha relic "an ornate bronze astrolabe, isolated on a transparent background" 42 --size 768 --steps 8
+```
+
+Result: `output/AlphaAnything/<name>.png` (RGBA). Runs on the rig's existing FLUX.2 Klein Q8_0 GGUF, Qwen3-8B text encoder and Flux2 VAE — no other downloads. See `dev/ALPHAANYTHING_ROCM.md` for the workflow graph, flags and limitations.
+
+### Marigold V2 depth / normals / albedo (local, ROCm)
+
+[Marigold V2](https://github.com/huawei-bayerlab/marigold-v2) predicts depth, surface normals or albedo from a single image in one diffusion step, using [visualbruno's native ComfyUI nodes](https://github.com/visualbruno/ComfyUI-Marigold-v2) on the rig's existing Qwen-Image-Edit GGUF and Qwen VAE:
+
+```bash
+$P ./setup_marigold.sh                              # once: nodes + depth LoRA + prompt embeddings, then restart ComfyUI
+$P pa.py marigold depthshot photo.png
+$P pa.py marigold normalmap photo.png --modality=normals --max-side=768
+$P pa.py marigold albedo photo.png --modality=albedo --checkpoint=Log-layered
+```
+
+Result: `output/MarigoldV2/<name>.png`. Depth is affine-invariant and shown with `Spectral_r` (warm near, blue far); `--checkpoint` selects any of the seven released depth parameterizations. See `dev/MARIGOLDV2_ROCM.md` for the workflow graph, flags and limitations.
+
+### MoGe monocular geometry (native ComfyUI nodes, ROCm)
+
+[MoGe](https://github.com/microsoft/moge) (CVPR'25) recovers depth, point maps and normals from a single photo. ComfyUI 0.38+ ships the nodes natively — only the [Comfy-Org weights](https://huggingface.co/Comfy-Org/MoGe) need downloading, no custom node pack:
+
+```bash
+$P ./setup_moge.sh                                  # once: MoGe checkpoints -> models/geometry_estimation/
+$P pa.py moge depthshot photo.png                   # colored depth preview (default)
+$P pa.py moge normalmap photo.png --mode=normal     # OpenGL-green normal map
+$P pa.py moge meshshot photo.png --mode=mesh --decimation=2
+```
+
+Result: `output/MoGe/<name>.png` for `depth_colored`/`depth`/`normal`/`mask`, or `output/MoGe/<name>.glb` for `mesh` (textured, from the predicted point map). Default checkpoint is MoGe-2 VitL (metric scale + normals); `--checkpoint` also accepts the MoGe-1, MoGe-3 VitL and ViTG weights (MoGe-3 is much slower). `--resolution 0..9` trades detail for speed, `--fov DEGREES` overrides the auto-recovered camera FOV, `--threshold` controls depth-discontinuity culling for meshing. See `dev/MOGE_ROCM.md` for details.
+
+### PBRFusion4 baked-texture depth / normal maps (local, ROCm)
+
+[PBRFusion4](https://huggingface.co/NightRaven109/PBRFusion4) turns a baked texture into PBR maps with a single deterministic diffusion pass (no seed): [node pack](https://github.com/Night1099/COMFYUI-PBRFusion4). One command writes all five outputs:
+
+```bash
+$P ./setup_pbrfusion4.sh                             # once: node pack + ~4.1 GB checkpoint, then restart ComfyUI
+$P pa.py pbrfusion4 brick brick_albedo.png           # 5 PNGs, upstream defaults
+$P pa.py pbrfusion4 tile tile_albedo.png --opengl --intensity-blend=0.5 --no-optimize
+```
+
+Result: `output/PBRFusion4/<name>_{depth,depth_filtered,normal,normal_scharr,intensity}.png`. Normals default to DirectX (green Y down); `--opengl` flips green for glTF/Blender. `--optimize` (on by default) caps inference at 1024 px and resizes back; `--no-optimize` processes at full resolution. `--bilateral-d`, `--sigma-color`, `--sigma-space` tune depth smoothing and `--scharr` scales the Scharr normal gradient. See `dev/PBRFUSION4_ROCM.md`.
+
+### SkinTokens automatic character rigging (local, ROCm)
+
+[SkinTokens / TokenRig](https://github.com/VAST-AI-Research/SkinTokens) predicts a complete skeleton plus per-vertex skinning weights from a single character mesh. This uses [Aero-Ex's dependency-free ComfyUI port](https://github.com/Aero-Ex/ComfyUI-SkinTokens), which runs on ComfyUI's own model code (no Blender, flash-attn, transformers or diffusers needed) and works on gfx1030:
+
+```bash
+$P ./setup_skintokens.sh                              # once: node pack + 1.09 GB checkpoint, then restart ComfyUI
+$P pa.py skintokens hero meshes/hero.glb              # rigged GLB, upstream defaults
+$P pa.py skintokens hero meshes/hero.glb --bones=mixamo --seed=42 --num-beams=10
+$P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existing bones, skin only
+```
+
+Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
+
+### MIKU PBR generation (local, ROCm)
+
+[MIKU](https://github.com/DreamTechAI/MIKU) (SIGGRAPH Asia 2026) turns a reference image + mesh into UV-baked albedo, metallic and roughness maps in a PBR GLB. It is a standalone pipeline (not a ComfyUI node pack): `pa.py miku` runs MIKU's own inference in the rig's ComfyUI Python env, with a ROCm port of its hand-written CUDA visibility kernel. One-time setup (~20 GB of weights) clones MIKU, builds the HIP kernel, and downloads the LoRAs, FLUX.2 Klein 9B backbone and DINOv2:
+
+```bash
+$P ./setup_miku.sh                                                          # once: clone + HIP kernel + all weights
+$P pa.py miku axe dev/miku/MIKU/assets/axe/mesh.glb dev/miku/MIKU/assets/axe/image.png
+$P pa.py miku hero meshes/hero.glb ref.png --seed=7 --pbr-mode=nonpack --texture-size=1024
+$P pa.py miku hero meshes/hero.glb ref.png --turbo --albedo-only --mv-only
+```
+
+Result: `output/Miku/<name>/` with `textured_mesh.obj`, `textured_mesh.glb`, `<name>_albedo.png`, `<name>_roughness.png`, `<name>_metallic.png`. In glTF, G = roughness and B = metallic. Views default to 512px: `setup_miku.sh` applies the tiled VAE decode patch that prevents a MIOpen decoder convolution from resetting gfx1030. `--turbo` uses the 4-step albedo adapter; `--albedo-only` skips the MR adapter; `--mv-only` saves the six predicted views without UV baking. The official FLUX.2 Klein 9B snapshot is gated, so setup uses a faithful ungated Diffusers mirror (`MIKU_BASE_REPO` to override). See `dev/MIKU_ROCM.md`.
+
 ### Validation
 
 ```bash

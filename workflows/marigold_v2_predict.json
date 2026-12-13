@@ -1,0 +1,65 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "input.png"
+    }
+  },
+  "2": {
+    "class_type": "UnetLoaderGGUF",
+    "inputs": {
+      "unet_name": "qwen-image-edit-2511-Q3_K_M.gguf"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_vae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "MarigoldV2LoRALoader",
+    "inputs": {
+      "model": ["2", 0],
+      "vae": ["3", 0],
+      "lora_name": "marigoldv2-depth.safetensors",
+      "modality": "depth",
+      "depth_parameterization": "log_or_linear",
+      "strength": 1.0,
+      "auto_download": false
+    }
+  },
+  "5": {
+    "class_type": "MarigoldV2Predict",
+    "inputs": {
+      "marigold_model": ["4", 0],
+      "image": ["1", 0],
+      "vae": ["4", 2],
+      "resolution_mode": "max_side",
+      "max_side": 1024,
+      "width": 1024,
+      "height": 1024,
+      "encoder_seed": 2025,
+      "keep_input_size": true,
+      "near_is_bright": true,
+      "vae_tiling": false,
+      "keep_model_loaded": true
+    }
+  },
+  "6": {
+    "class_type": "MarigoldV2ColorizeDepth",
+    "inputs": {
+      "raw": ["5", 1],
+      "colormap": "Spectral_r",
+      "near_is_bright": true,
+      "percentile_clip": 0.0
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": ["6", 0],
+      "filename_prefix": "MarigoldV2/out"
+    }
+  }
+}
