@@ -154,26 +154,61 @@ def texture(pipe, image, slat, resolution, seed):
     return tex
 
 
-def export_glb(mesh, resolution, path):
+def prepare_mesh(mesh, resolution):
+    """Hole-fill + narrow-band remesh, as Sprint3D's release does before export.
+
+    The raw decoder output has hundreds of thousands of boundary edges. The
+    release runs fill_holes(), builds a BVH, remeshes a narrow band of the
+    distance field, then simplifies to 1M faces. We use the stock cumesh
+    modules (the patched sprint3d_cumesh/cubvh are not installed here).
+    """
+    from sprint3d.mesh.bake import geometry_gpu_phase
+    from sprint3d.mesh.simplify import mesh_module as pick_mesh_module
+
+    mod = pick_mesh_module(False)  # stock cumesh; patched fast build is absent
+    timings = {}
+    ctx = geometry_gpu_phase(
+        mesh.vertices.float(),
+        mesh.faces.int(),
+        resolution,
+        1_000_000,
+        4096,
+        mesh_module=mod,
+        bvh_cls=mod.cuBVH,
+        remesh_divisor=1,
+        fast_simplify=False,
+        gpu_charts=True,
+        timings=timings,
+    )
+    new_vertices = ctx["new_vertices_cpu"]            # CPU float32 [N,3]
+    new_faces = ctx["chart_faces"].cpu().int()         # [M,3], gpu_charts path
+    print(f"Sprint3D mesh prep: {timings}", flush=True)
+    return new_vertices, new_faces
+
+
+def export_glb(vertices, faces, colors, path):
     import trimesh
 
-    vertices = mesh.vertices.float().cpu()
-    if not len(mesh.faces) or not torch.isfinite(vertices).all():
+    if not len(faces) or not torch.isfinite(vertices).all():
         raise ValueError("Empty or invalid Sprint3D geometry")
-    colors = None
-    if mesh.attrs is not None:
-        from rocm_safe_bake import sparse_trilinear_cpu
-
-        attrs = sparse_trilinear_cpu(mesh.attrs, mesh.coords, [resolution] * 3, (vertices + 0.5) * resolution)
-        rgb = attrs[:, mesh.layout["base_color"]]
-        if not torch.isfinite(rgb).all():
-            raise ValueError("Invalid Sprint3D vertex colors")
-        colors = (rgb.clamp(0, 1) * 255).byte().numpy()
     x, y, z = vertices.unbind(dim=1)
     glb = trimesh.Trimesh(vertices=torch.stack((x, z, -y), dim=1).numpy(),
-                          faces=mesh.faces.cpu().numpy(), vertex_colors=colors, process=False)
+                          faces=faces.numpy(), vertex_colors=colors, process=False)
     glb.export(path)
     print(f"Sprint3D: {len(glb.vertices):,} vertices, {len(glb.faces):,} triangles")
+
+
+def sample_colors(mesh, vertices, resolution):
+    """Sample the texture volume at the remeshed vertices."""
+    if mesh.attrs is None:
+        return None
+    from rocm_safe_bake import sparse_trilinear_cpu
+
+    attrs = sparse_trilinear_cpu(mesh.attrs, mesh.coords, [resolution] * 3, (vertices + 0.5) * resolution)
+    rgb = attrs[:, mesh.layout["base_color"]]
+    if not torch.isfinite(rgb).all():
+        raise ValueError("Invalid Sprint3D vertex colors")
+    return (rgb.clamp(0, 1) * 255).byte().numpy()
 
 
 @torch.no_grad()
@@ -185,7 +220,9 @@ def generate(name, source, output, seed, resolution, geometry_only):
     slat = fine_shape(pipe, image, coords, resolution, stable_fine_shape_seed(name, seed))
     tex = None if geometry_only else texture(pipe, image, slat, resolution, seed)
     mesh = pipe.decode_latent(slat, tex, resolution, use_tiled=True)[0]
-    export_glb(mesh, resolution, output)
+    vertices, faces = prepare_mesh(mesh, resolution)
+    colors = sample_colors(mesh, vertices, resolution)
+    export_glb(vertices, faces, colors, output)
 
 
 if __name__ == "__main__":

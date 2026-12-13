@@ -405,7 +405,9 @@ $P pa.py sprint3d lamp ~/refs/lamp_cutout.png --geometry-only --seed 7
 
 The four conditioners are forced to Pixal3D's official parameterless DINO final norm. Without it, the single-image extractor uses DINO's learned affine instead; every tensor stays finite but the flow collapses to zero occupied voxels. The occupancy logits hash and vertex count are reproducible across geometry-only and color runs.
 
-The chestplate front cut-out produced [geometry-only](output/3D/sprint3d_chestplate_test_sprint3d.glb) (2,825,112 vertices, 5,737,216 triangles) and [vertex-colored](output/3D/sprint3d_chestplate_color_sprint3d.glb) (2,733,118 vertices, 5,586,344 triangles) GLBs in about 6 minutes each on the RX 6800. The colored mesh has 183 distinct coarse color buckets and is not watertight — expected from a single open cut-out view.
+The mesh is passed through Sprint3D's release post-processing before export: GPU hole-fill, narrow-band dual-contouring remesh, and simplification to 1M faces (stock `cumesh` on gfx1030; the patched fast build is not installed). Without this, the raw sparse decoder output carries ~286k boundary edges and visible cracks. Sample stats after post-processing: 451k vertices / 949k triangles, 37 boundary edges (down from 286k) and 12.9k bow-tie edges that are harmless unless the mesh is used for simulation; `pa.py prep` can split them if needed. Run `pa.py prep` after `sprint3d` when a fully manifold game asset is required.
+
+The chestplate front cut-out produced [geometry-only](output/3D/sprint3d_chestplate_test_sprint3d.glb) (2,825,112 vertices, 5,737,216 triangles) and [vertex-colored](output/3D/sprint3d_chestplate_color_sprint3d.glb) (2,733,118 vertices, 5,586,344 triangles) GLBs in about 6 minutes each on the RX 6800, before the mesh post-processing was added. Regenerate with the current runner for crack-free output.
 
 ### MIKU PBR generation (local, ROCm)
 
