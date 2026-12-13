@@ -16,6 +16,10 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py curiomesh <name> [mesh.glb] [--faces N] [--mode auto|balanced|organic|patch|dirty|texture] [--pure-quads]
                                                         GLB -> all-quad low-poly output/3D/<name>_curio.glb + report
                                                         (no Blender/server; run setup_curiomesh.sh once first)
+  pa.py pbrgen <name> <image.png> [--delight F] [--depth-contrast F] [--normal-strength F]
+                                                        [--roughness-base F] [--metalness-strength F] [--ao-strength F]
+                                                        One image -> 6 AI-free PBR maps -> output/PBRGen/<name>/
+                                                        (no weights/server; run setup_pbrgen.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> untextured output/3D/<name>_meshaxiom.glb
                                                         (standalone, run setup_meshaxiom.sh once first)
@@ -710,6 +714,34 @@ def curiomesh(name, glb=None, faces=8000, mode="auto", pure_quads=False):
     if os.path.isfile(report):
         print("  report:", report)
     print("  GLB:", out)
+    return out
+
+
+def pbrgen(name, image, delight=0.0, depth_contrast=1.0, depth_smooth=1, invert_depth=False,
+           normal_strength=2.0, normal_blur=0, detail_mix=0.35, invert_normal_y=False,
+           roughness_base=0.5, roughness_contrast=1.2, invert_roughness=True,
+           metalness_threshold=0.65, metalness_strength=0.0, ao_strength=1.2, ao_radius=8):
+    """Generate six AI-free PBR maps from one image -> output/PBRGen/<name>/ (standalone)."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    root = os.environ.get("PA_PBRGEN_ROOT", os.path.join(HERE, "dev", "pbrgen"))
+    if not os.path.isfile(os.path.join(root, "pbr_material_node.py")):
+        sys.exit("missing PBR Material Generator source - run setup_pbrgen.sh first")
+    out = os.path.join(COMFY, "output", "PBRGen", name)
+    os.makedirs(out, exist_ok=True)
+    opts = dict(delight=float(delight), depth_contrast=float(depth_contrast), depth_smooth=int(depth_smooth),
+                invert_depth=bool(invert_depth), normal_strength=float(normal_strength), normal_blur=int(normal_blur),
+                detail_mix=float(detail_mix), invert_normal_y=bool(invert_normal_y),
+                roughness_base=float(roughness_base), roughness_contrast=float(roughness_contrast),
+                invert_roughness=bool(invert_roughness), metalness_threshold=float(metalness_threshold),
+                metalness_strength=float(metalness_strength), ao_strength=float(ao_strength), ao_radius=int(ao_radius))
+    env = dict(os.environ, PBRGEN_OPTS=json.dumps(opts))
+    args = [PY, "-u", os.path.join(HERE, "pbrgen_runner.py"), root, os.path.abspath(image), out]
+    print(f"  PBRGen: {os.path.basename(image)} -> output/PBRGen/{name}/", flush=True)
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(os.path.join(out, "pbrgen.json")):
+        sys.exit("PBRGen failed - see the log above")
+    print("  maps:", ", ".join(os.listdir(out)))
     return out
 
 
@@ -1883,7 +1915,7 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d",
-                             "curiomesh", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "curiomesh", "pbrgen", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1920,6 +1952,28 @@ if __name__ == "__main__":
                             help="retopo method (default auto)")
         parser.add_argument("--pure-quads", action="store_true", help="force all quads with closure repair")
         curiomesh(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "pbrgen":
+        parser = argparse.ArgumentParser(prog="pa.py pbrgen <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image", help="source image (RGBA alpha composited on white)")
+        parser.add_argument("--delight", type=float, help="albedo de-lighting strength 0..1 (default 0)")
+        parser.add_argument("--depth-contrast", type=float, help="depth contrast (default 1.0)")
+        parser.add_argument("--depth-smooth", type=int, help="depth smoothing kernel (default 1)")
+        parser.add_argument("--invert-depth", action="store_true", help="invert the depth map")
+        parser.add_argument("--normal-strength", type=float, help="normal Sobel strength (default 2.0)")
+        parser.add_argument("--normal-blur", type=int, help="macro normal blur (default 0)")
+        parser.add_argument("--detail-mix", type=float, help="micro detail mix 0..1 (default 0.35)")
+        parser.add_argument("--invert-normal-y", action="store_true", help="flip normal Y for DirectX")
+        parser.add_argument("--roughness-base", type=float, help="base roughness 0..1 (default 0.5)")
+        parser.add_argument("--roughness-contrast", type=float, help="roughness contrast (default 1.2)")
+        parser.add_argument("--no-invert-roughness", action="store_true", help="do not derive roughness from inverted depth")
+        parser.add_argument("--metalness-threshold", type=float, help="luminance threshold 0..1 (default 0.65)")
+        parser.add_argument("--metalness-strength", type=float, help="metalness amount 0..1 (default 0, map is black)")
+        parser.add_argument("--ao-strength", type=float, help="ambient occlusion strength (default 1.2)")
+        parser.add_argument("--ao-radius", type=int, help="AO blur radius (default 8)")
+        ns = parser.parse_args(a[2:])
+        d = vars(ns)
+        d["invert_roughness"] = not d.pop("no_invert_roughness", False)
+        pbrgen(name, **d)
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")

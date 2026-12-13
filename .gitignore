@@ -66,3 +66,6 @@ dev/sprint3d/
 
 # CurioMesh source checkout and native build
 dev/curiomesh/
+
+# PBR Material Generator source checkout
+dev/pbrgen/

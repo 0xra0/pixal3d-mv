@@ -72,6 +72,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
+| [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -421,6 +422,17 @@ $P pa.py curiomesh sword KnightSword_LP20k_blender.glb --faces 2000 --mode patch
 ```
 
 The pipeline mirrors the Blender add-on: a QEM decimation proxy shrinks the source to ~`faces/2.2` triangles, then TRIAD-Q pairs triangles into quads and closes them with a locally validated manifold. `--mode` selects `auto|balanced|organic|patch|dirty|texture` (Auto picks a flow by mesh diagnostics); `--pure-quads` forces closure repair when pairing leaves triangles. Vertex colors or UV+material are transferred from the original surface to the retopo mesh. Output goes to `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb` plus `<name>_curio.report.json` with face counts, quad ratio and topology stats. A 969k-face Sprint3D lantern → 800 target finished in ~5 s and kept its vertex colors (243 vertices / 1,320 triangles, 0 boundary edges); 100 faces paired into quads, the rest stayed triangles. Pairing quality depends on input topology — meshes with coincident vertices or non-manifold edges may pair poorly; clean with `pa.py prep` first if needed.
+
+### PBRMaterial Generator (AI-free PBR maps)
+
+[ComfyUI PBR Material Generator](https://github.com/aimpowerment/ComfyUI-PBR-Material-Generator) derives six PBR maps from a single image with pure torch tensor math — no model weights, no GPU requirements, no ComfyUI server or restart. The upstream pack's only useful headless part is that map generation; its Three.js preview and GLB/OBJ export are browser-only. `pa.py pbrgen` runs the pinned node file standalone in the ComfyUI conda env with a `folder_paths` stub:
+
+```bash
+./setup_pbrgen.sh                              # one-time: pin upstream commit 5f425fc in dev/pbrgen
+$P pa.py pbrgen lamp /mnt/ssd/ComfyUI/input/lantern_cutout.png --metalness-strength 0.5 --delight 0.3
+```
+
+Outputs `output/PBRGen/<name>/`: `base_color.png`, `depth.png`, `normal.png`, `roughness.png`, `metalness.png`, `ao.png` and `pbrgen.json` (source, options, per-map min/max/std). RGBA input is composited over white so transparent pixels don't become black depth/metalness. All map parameters from the node are exposed as flags: `--delight`, `--depth-contrast`, `--depth-smooth`, `--invert-depth`, `--normal-strength`, `--normal-blur`, `--detail-mix`, `--invert-normal-y`, `--roughness-base`, `--roughness-contrast`, `--no-invert-roughness`, `--metalness-threshold`, `--metalness-strength`, `--ao-strength`, `--ao-radius`. Defaults mirror the node; note `metalness_strength` defaults to 0, so pass a positive value or the metalness map will be black. These maps are deterministic heuristics for inspection and material layering, not AI-inferred ground truth — for photoreal baked textures use `pa.py miku` or `pa.py texture`.
 
 ### MIKU PBR generation (local, ROCm)
 
