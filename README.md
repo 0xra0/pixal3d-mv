@@ -69,6 +69,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | Front view / sheet | `/mnt/ssd/ComfyUI/output/PixelArtistry/<name>_01_front_*.png`, `<name>_02_sheet_*.png` |
 | 4 views | `/mnt/ssd/ComfyUI/input/<name>_views/{front,left,back,right}.png` |
 | Raw mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_*.glb` (original generated mesh) |
+| [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -347,6 +348,31 @@ $P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existi
 ```
 
 Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
+
+### MeshAxiom-Base single-image geometry
+
+[MeshAxiom](https://github.com/AlayaLab/MeshAxiom) generates an **untextured triangle mesh** from one photo or transparent PNG. This command runs locally without the ComfyUI server, a turnaround sheet or Blender. It leaves the existing `mesh` and `all` workflows unchanged.
+
+```bash
+./setup_meshaxiom.sh                     # once, about 21 GB of weights
+$P pa.py meshaxiom lamp ~/refs/lamp.png --face-budget 4000 --seed 7
+$P pa.py prep lamp --materials discard   # optional cleanup and UVs
+
+# Reproduce the upstream example with its black background
+$P pa.py meshaxiom cockpit dev/meshaxiom/MeshAxiom/examples/reference.png --background keep
+```
+
+- `--face-budget` is a target between 100 and 30,000. The actual triangle count can differ. The defaults are 4,000 faces and vertex seed 2026082301. Larger meshes need more VRAM.
+- `--background auto` uses existing transparency or runs rembg on the CPU for opaque images. The first removal may download U²-Net. Use `alpha` to require transparency, `keep` to preserve the full frame and ignore alpha, or `remove` to force removal.
+- Each run keeps the Y-up GLB, Z-up OBJ, arrays and reports under `ComfyUI/output/MeshAxiom/<name>/<run>/`. A successful run also updates `ComfyUI/output/3D/<name>_meshaxiom.glb` for `prep`, `fix` or `asset` by name. Inspect the mesh for open boundaries before using it for collision or printing.
+
+Setup pins the source and [Base weights](https://huggingface.co/AlayaLab/MeshAxiom-Base), verifies checkpoint hashes and writes a separate sequential-worker configuration. On the 16 GB RX 6800 the local patch converts each worker's linear layers to bfloat16 in place to avoid a second full-size transformer allocation. The downloaded weights stay unchanged.
+
+On ROCm the patch runs the model directly with cached attention keys and values. Repeated GPU graph replay crashed in `libhsa-runtime64` on gfx1030 with ROCm 7.2. CUDA builds retain graph replay. During a run, check `status.json` in the printed run directory for the current stage. Reading and verifying the checkpoints can take several minutes on a hard drive before GPU activity starts.
+
+The cockpit example above took about 9 minutes on the RX 6800 with PyTorch 2.12 and ROCm 7.2. Two runs produced identical GLBs with 2,570 vertices and 4,803 triangles. The raw mesh had open boundaries.
+
+Use the rig's existing Python 3.11 or 3.12 environment with GPU PyTorch, torchvision, Transformers 4.57.x, einops, NumPy, SciPy, Pillow, PyYAML, trimesh, numba, rembg, ONNX Runtime and huggingface_hub. Set `COMFY_PYTHON` and `PA_MESHAXIOM_ROOT` for both setup and generation to override the interpreter and installation directory (default `dev/meshaxiom/`). The [weight terms](https://huggingface.co/AlayaLab/MeshAxiom-Base/blob/main/LICENSE.md) are separate from the source license.
 
 ### MIKU PBR generation (local, ROCm)
 

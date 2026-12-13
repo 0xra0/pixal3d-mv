@@ -55,3 +55,8 @@ dev/kandsr/kandinsky-image-sr/
 
 # MIKU is cloned and populated with ~20 GB of weights by setup_miku.sh
 dev/miku/MIKU/
+
+# MeshAxiom checkout and Base checkpoints
+dev/meshaxiom/
+# Per-run reports include machine-local paths. Keep the published GLBs in output/3D.
+/output/MeshAxiom/

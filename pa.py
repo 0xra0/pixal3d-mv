@@ -10,6 +10,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
+  pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
+                                                        One image -> untextured output/3D/<name>_meshaxiom.glb
+                                                        (standalone, run setup_meshaxiom.sh once first)
   pa.py prep  <name> [mesh.glb] [faces]                 Blender headless: game-ready pass -> output/3D/<name>_lp.glb
                                                         (default: newest raw mesh, 40000 triangles, full repair)
                                                         flags: --repair off|light|full  --angle DEG  --unwrap keep|smart
@@ -107,6 +110,7 @@ PA_MIN_VRAM_GB override the floors); PA_ALLOW_BILINEAR_NAF=1 accepts a server wi
 """
 import argparse, glob, json, os, random, shutil, subprocess, sys, time, urllib.error, urllib.request
 import signal
+import tempfile
 import threading
 from mesh_config import add_options, validate
 from asset_config import parse_asset
@@ -631,13 +635,49 @@ def run_asset_process(args, log, timeout):
 
 
 def newest_mesh(name):
-    """Newest raw Pixal3D GLB for <name> (skips the processed _lp, _game and _hi3d outputs)."""
+    """Newest raw GLB for <name> (skips the processed _lp, _game and _hi3d outputs)."""
     glbs = sorted((g for g in glob.glob(os.path.join(COMFY, "output", "3D", f"{name}_*.glb"))
                    if not g.endswith(("_lp.glb", "_game.glb", "_repaired.glb", "_hi3d.glb")) and
                    not os.path.exists(os.path.splitext(g)[0] + ".report.json")), key=os.path.getmtime)
     if not glbs:
         sys.exit(f"no ComfyUI/output/3D/{name}_*.glb - run mesh first or pass the GLB path")
     return glbs[-1]
+
+
+def meshaxiom(name, image, face_budget=4000, seed=2026082301, background="auto"):
+    """Run MeshAxiom-Base Exact in its own process and keep its per-run geometry reports."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not 100 <= face_budget <= 30000:
+        sys.exit("--face-budget must be between 100 and 30000")
+    if not 0 <= seed < 2**63:
+        sys.exit("--seed must be between 0 and 2^63 - 1")
+    root = os.environ.get("PA_MESHAXIOM_ROOT", os.path.join(HERE, "dev", "meshaxiom"))
+    src = os.path.join(root, "MeshAxiom", "src")
+    config = os.path.join(root, "MeshAxiom-Base", "config-sequential.json")
+    if not os.path.isfile(os.path.join(src, "meshaxiom", "cli.py")) or not os.path.isfile(config):
+        sys.exit("missing MeshAxiom source or model config - run setup_meshaxiom.sh first")
+
+    # Upstream requires an empty directory and records absolute artifact paths in its reports.
+    runs = os.path.join(COMFY, "output", "MeshAxiom", name)
+    os.makedirs(runs, exist_ok=True)
+    run_dir = tempfile.mkdtemp(prefix=f"{seed}_", dir=runs)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (src, env.get("PYTHONPATH"))))
+    env.setdefault("MIOPEN_FIND_MODE", "3")
+    args = [PY, "-m", "meshaxiom.cli", "generate", "--config", config, "--image", image,
+            "--face-budget", str(face_budget), "--seed", str(seed), "--background", background, "--output", run_dir]
+    print(f"  MeshAxiom: {face_budget} target faces, seed {seed} -> {run_dir}", flush=True)
+    # The CLI also stores its verbose stdout JSON in result.json. Keep errors on stderr.
+    result = subprocess.run(args, env=env, stdout=subprocess.DEVNULL)
+    glb = os.path.join(run_dir, "mesh.glb")
+    if result.returncode or not os.path.isfile(glb) or not os.path.getsize(glb):
+        sys.exit(f"MeshAxiom failed - see {run_dir} and the log above")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_meshaxiom.glb")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    shutil.copyfile(glb, out)
+    print("  GLB:", out)
+    return out
 
 
 def hi3d_arguments(rest):
@@ -1773,7 +1813,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom",
+                             "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1795,6 +1836,13 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd == "meshaxiom":
+        parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image")
+        parser.add_argument("--face-budget", type=int, help="target triangles, 100 to 30000 (default 4000)")
+        parser.add_argument("--seed", type=int, help="vertex sampling seed (default 2026082301)")
+        parser.add_argument("--background", choices=("auto", "alpha", "keep", "remove"))
+        meshaxiom(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "asset":
         source, options = production_arguments(a[2:], cmd)
         raw = os.path.abspath(source or newest_mesh(name))

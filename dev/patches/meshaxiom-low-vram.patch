@@ -1,0 +1,70 @@
+diff --git a/src/meshaxiom/vendor/kuno/topo_fast.py b/src/meshaxiom/vendor/kuno/topo_fast.py
+index f5a94a8..153b2c0 100644
+--- a/src/meshaxiom/vendor/kuno/topo_fast.py
++++ b/src/meshaxiom/vendor/kuno/topo_fast.py
+@@ -90,10 +90,10 @@ def bucket_of(n, buckets=DEFAULT_BUCKETS):
+
+ # ----------------------------------------------------------------------------------------------- weight copy / hooks
+ def bf16_linear_copy(net):
+-    """Deep copy of the MeshAxiomDiT with every nn.Linear weight/bias cast to bf16 (round-to-nearest-even), which is exactly
++    """In-place conversion of the MeshAxiomDiT with every nn.Linear weight/bias cast to bf16 (round-to-nearest-even), which is exactly
+     what torch.autocast(bfloat16) does per call to the fp32 weights (the release model has requires_grad=False, so autocast
+     never caches the cast).  RMSNorm / LayerNorm / embedding parameters stay fp32 as under autocast."""
+-    d = copy.deepcopy(net)
++    d = net  # PA: the Exact worker owns this model. Avoid a second 8 GB DiT.
+     n = 0
+     for m in d.modules():
+         if isinstance(m, torch.nn.Linear):
+diff --git a/src/meshaxiom/vendor/kuno/vertex_engine.py b/src/meshaxiom/vendor/kuno/vertex_engine.py
+index 5be179f..a767953 100644
+--- a/src/meshaxiom/vendor/kuno/vertex_engine.py
++++ b/src/meshaxiom/vendor/kuno/vertex_engine.py
+@@ -73,14 +73,14 @@ def sync():
+
+
+ def bf16_linear_copy(dit):
+-    """Deep copy of the DiT with nn.Linear weights/biases cast to bf16.
++    """In-place conversion of the DiT with nn.Linear weights/biases cast to bf16.
+
+     Under ``torch.autocast(bfloat16)`` every nn.Linear casts its fp32 weight to bf16
+     (round-to-nearest-even) before the GEMM, so a pre-cast bf16 weight gives the
+     same GEMM inputs.  Everything that autocast keeps in fp32 (RMSNorm weights,
+     embeddings, ctx_gate, LayerNorm) is left in fp32.
+     """
+-    d = copy.deepcopy(dit)
++    d = dit  # PA: the Exact worker owns this model. Avoid a second 8 GB DiT.
+     n = 0
+     for m in d.modules():
+         if isinstance(m, torch.nn.Linear):
+@@ -351,6 +351,9 @@ class GraphSlot:
+         ``torch.cuda.empty_cache()`` on entry, which costs ~0.15-0.2 s per capture
+         with this process's heap and forces fresh cudaMallocs for every pool.
+         """
++        # ROCm 7.2 on gfx1030 faults in HSA during repeated graph replay.
++        if torch.version.hip:
++            return
+         sync()
+         t0 = time.perf_counter()
+         cur = torch.cuda.current_stream()
+@@ -385,6 +388,8 @@ class GraphSlot:
+                 v.copy_(vv)
+
+     def replay(self):
++        if torch.version.hip:
++            return self._forward()
+         self.graph.replay()
+         return self.out
+
+diff --git a/src/meshaxiom/workers/_geometry_state.py b/src/meshaxiom/workers/_geometry_state.py
+index d74171b..c54b9c9 100644
+--- a/src/meshaxiom/workers/_geometry_state.py
++++ b/src/meshaxiom/workers/_geometry_state.py
+@@ -82,7 +82,7 @@ def load(request, stage, *, exact=True):
+             sys.path.insert(0, str(root))
+             from meshaxiom.vendor.kuno.topo_fast import TopoFastEngine
+             from meshaxiom.vendor.kuno import p5_post_fast
+-            engine = TopoFastEngine(model, dev, name="exact", mode="graph", cfgbatch=False,
++            engine = TopoFastEngine(model, dev, name="exact", mode="eager" if torch.version.hip else "graph", cfgbatch=False,
+                                     graph_gc_bytes=64 * (1 << 30))
+             state.update(engine=engine, post=p5_post_fast, post_warmup=p5_post_fast.warmup())
+     gc.collect()
