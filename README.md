@@ -348,6 +348,19 @@ $P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existi
 
 Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
 
+### MIKU PBR generation (local, ROCm)
+
+[MIKU](https://github.com/DreamTechAI/MIKU) (SIGGRAPH Asia 2026) turns a reference image + mesh into UV-baked albedo, metallic and roughness maps in a PBR GLB. It is a standalone pipeline (not a ComfyUI node pack): `pa.py miku` runs MIKU's own inference in the rig's ComfyUI Python env, with a ROCm port of its hand-written CUDA visibility kernel. One-time setup (~20 GB of weights) clones MIKU, builds the HIP kernel, and downloads the LoRAs, FLUX.2 Klein 9B backbone and DINOv2:
+
+```bash
+$P ./setup_miku.sh                                                          # once: clone + HIP kernel + all weights
+$P pa.py miku axe dev/miku/MIKU/assets/axe/mesh.glb dev/miku/MIKU/assets/axe/image.png
+$P pa.py miku hero meshes/hero.glb ref.png --seed=7 --pbr-mode=nonpack --texture-size=1024
+$P pa.py miku hero meshes/hero.glb ref.png --turbo --albedo-only --mv-only
+```
+
+Result: `output/Miku/<name>/` with `textured_mesh.obj`, `textured_mesh.glb`, `<name>_albedo.png`, `<name>_roughness.png`, `<name>_metallic.png`. In glTF, G = roughness and B = metallic. Views default to 256px: 512px VAE decode resets gfx1030, so larger `--resolution`/`--render-size` are unsafe here. `--turbo` uses the 4-step albedo adapter; `--albedo-only` skips the MR adapter; `--mv-only` saves the six predicted views without UV baking. The official FLUX.2 Klein 9B snapshot is gated, so setup uses a faithful ungated Diffusers mirror (`MIKU_BASE_REPO` to override). See `dev/MIKU_ROCM.md`.
+
 ### Validation
 
 ```bash

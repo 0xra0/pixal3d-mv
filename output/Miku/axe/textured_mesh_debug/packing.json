@@ -1,0 +1,135 @@
+{
+  "format": "miku_views_v1",
+  "native_canvas_size": [
+    448,
+    496
+  ],
+  "model_canvas_size": [
+    448,
+    496
+  ],
+  "patch_size": 16,
+  "rotation": "none",
+  "views": [
+    {
+      "view_index": 0,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "atlas_box": [
+        128,
+        256,
+        352,
+        480
+      ]
+    },
+    {
+      "view_index": 1,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        16,
+        0,
+        240,
+        240
+      ],
+      "atlas_box": [
+        128,
+        0,
+        352,
+        240
+      ]
+    },
+    {
+      "view_index": 2,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        80,
+        32,
+        176,
+        224
+      ],
+      "atlas_box": [
+        352,
+        256,
+        448,
+        448
+      ]
+    },
+    {
+      "view_index": 3,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        64,
+        0,
+        192,
+        256
+      ],
+      "atlas_box": [
+        0,
+        0,
+        128,
+        256
+      ]
+    },
+    {
+      "view_index": 4,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        64,
+        0,
+        192,
+        240
+      ],
+      "atlas_box": [
+        0,
+        256,
+        128,
+        496
+      ]
+    },
+    {
+      "view_index": 5,
+      "source_size": [
+        256,
+        256
+      ],
+      "view_size": 256,
+      "crop_box": [
+        80,
+        0,
+        176,
+        224
+      ],
+      "atlas_box": [
+        352,
+        0,
+        448,
+        224
+      ]
+    }
+  ]
+}

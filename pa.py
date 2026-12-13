@@ -66,6 +66,15 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         Scharr normal and intensity maps (deterministic, no seed);
                                                         run setup_pbrfusion4.sh once first, then restart ComfyUI.
                                                         -> output/PBRFusion4/<name>_<kind>.png (5 files)
+  pa.py miku <name> <mesh.glb> <reference.png> [--seed N] [--steps N] [--pbr-steps N]
+                                               [--pbr-mode pack|nonpack] [--resolution N] [--render-size N]
+                                               [--texture-size N] [--guidance F] [--prompt TEXT]
+                                               [--offload none|model|sequential] [--albedo-only] [--mv-only]
+                                               [--no-glb] [--turbo]
+                                               MIKU (SIGGRAPH Asia 2026): reference image + mesh -> albedo/MR maps
+                                               baked into a PBR GLB; standalone CUDA pipeline on ROCm, not ComfyUI.
+                                               Defaults to 256px views: larger sizes reset the GPU in VAE decode.
+                                               Run setup_miku.sh once first. -> output/Miku/<name>/
   pa.py skintokens <name> <mesh.glb> [--seed N] [--num-beams N] [--top-k N] [--top-p F] [--temperature F]
                                                         [--repetition-penalty F] [--use-skeleton] [--bones NAME]
                                                         [--postprocess] [--style NAME] [--checkpoint NAME]
@@ -1290,6 +1299,122 @@ def marigold(name, image, modality="depth", depth_checkpoint=MARIGOLD_DEFAULT_DE
     return out
 
 
+MIKU_REPO = os.environ.get("PA_MIKU_REPO", os.path.join(HERE, "dev", "miku", "MIKU"))
+MIKU_PBR_MODES = ("pack", "nonpack")
+
+
+def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
+         resolution=256, render_size=256, texture_size=1024, guidance=None,
+         prompt=None, albedo_only=False, mv_only=False, no_glb=False, turbo=False,
+         offload="sequential", config=None):
+    """MIKU PBR generation: reference image + mesh -> UV albedo/MR maps baked into a PBR GLB.
+
+    MIKU (DreamTechAI/MIKU, SIGGRAPH Asia 2026) is a standalone CUDA pipeline, not a ComfyUI
+    node pack: albedo prediction -> metallic/roughness -> UV baking/inpainting -> OBJ/GLB export.
+    This runs its own infer_miku.py in the ComfyUI env with the ROCm HIP kernel fixes from
+    setup_miku.sh, then copies the GLB and the albedo/roughness/metallic maps into
+    output/Miku/<name>/. See dev/MIKU_ROCM.md. Run setup_miku.sh once first.
+    Views default to 256px: 512px VAE decode faults MIOpen and resets gfx1030 (even with
+    MIOPEN_FIND_MODE=3 and the fp32-conv shim). Larger --resolution/--render-size is at
+    the caller's risk.
+    """
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    # MIKU runs with cwd=MIKU_REPO; resolve caller-relative input paths first.
+    mesh, image = os.path.abspath(mesh), os.path.abspath(image)
+    if pbr_mode not in MIKU_PBR_MODES:
+        sys.exit(f"unknown pbr_mode {pbr_mode!r}; choose from {', '.join(MIKU_PBR_MODES)}")
+    if not os.path.isdir(MIKU_REPO):
+        sys.exit("no MIKU checkout - run setup_miku.sh once first")
+    runner = os.path.join(MIKU_REPO, "infer_miku.py")
+    if not os.path.isfile(runner):
+        sys.exit(f"missing {runner} - rerun setup_miku.sh")
+    weights = os.path.join(MIKU_REPO, "checkpoints")
+    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
+                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
+                "flux2-klein-base-9b/model_index.json")
+    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
+    if missing:
+        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
+    out_dir = os.path.join(HERE, "output", "Miku", name)
+    os.makedirs(out_dir, exist_ok=True)
+    out_obj = os.path.join(out_dir, "textured_mesh.obj")
+    args = [PY, runner, "--mesh", mesh, "--image", image, "--output", out_obj,
+            "--seed", str(seed), "--steps", str(steps), "--pbr-steps", str(pbr_steps),
+            "--pbr-mode", pbr_mode, "--resolution", str(resolution),
+            "--render-size", str(render_size), "--texture-size", str(texture_size)]
+    if guidance is not None:  # otherwise keep the config's value (Turbo uses 1.0)
+        args += ["--guidance", str(guidance)]
+    if config:
+        config_path = config if os.path.isabs(config) else os.path.join(MIKU_REPO, config)
+        args += ["--config", config_path]
+    elif turbo:
+        args += ["--config", os.path.join(MIKU_REPO, "cfgs", "miku_turbo.yaml")]
+    elif os.path.isfile(os.path.join(MIKU_REPO, "cfgs", "miku_gfx1030.yaml")):
+        # gfx1030 has math-only SDPA; the default 2048px canvas OOMs on 16 GB.
+        args += ["--config", os.path.join(MIKU_REPO, "cfgs", "miku_gfx1030.yaml")]
+    if prompt:
+        args += ["--prompt", prompt]
+    if albedo_only:
+        args.append("--albedo-only")
+    if mv_only:
+        args.append("--mv-only")
+    if no_glb:
+        args.append("--no-glb")
+    if offload:
+        args += ["--offload", offload]
+    # dev/miku/sitecustomize.py disables peft 0.19's broken gptqmodel probe (gptqmodel is
+    # installed here without optimum, and that probe raises instead of returning False
+    # during MIKU's LoRA load). It must come first on PYTHONPATH so Python imports it.
+    miku_env_dir = os.path.join(HERE, "dev", "miku")
+    env = dict(os.environ, PYTHONPATH=f"{miku_env_dir}{os.pathsep}{MIKU_REPO}{os.pathsep}{COMFY}/.runtime-deps"
+               f"{os.pathsep}{os.environ.get('PYTHONPATH', '')}",
+               ROCM_HOME="/opt/rocm-10.2.0", PYTORCH_ROCM_ARCH="gfx1030",
+               # gfx1030 MIOpen's cached algo selection faults on the fp16 VAE decode
+               # convolutions (the same issue that broke InvSR/BEN3); fast-find is exact.
+               MIOPEN_FIND_MODE="3",
+               PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    print("  mesh:", mesh, "reference:", image,
+          f"[seed {seed}, {steps} albedo / {pbr_steps} PBR steps, {pbr_mode}, {texture_size}px UV]", flush=True)
+    r = subprocess.run(args, cwd=MIKU_REPO, env=env)
+    if r.returncode != 0:
+        sys.exit("MIKU inference failed - see the log above")
+    # infer_miku.py writes textured_mesh.glb next to the OBJ plus loose PNG maps in the debug dir.
+    glb = os.path.join(out_dir, "textured_mesh.glb")
+    if os.path.exists(glb):
+        shutil.copy2(glb, os.path.join(out_dir, f"{name}_pbr.glb"))  # don't destroy the last result
+        print("  GLB:", glb)
+    else:
+        # Some MIKU versions name the export after --output; find any fresh GLB under the out dir.
+        found = glob.glob(os.path.join(out_dir, "*.glb"))
+        if not found:
+            sys.exit("MIKU produced no GLB - check the inference log")
+        glb = max(found, key=os.path.getmtime)
+    for kind in ("albedo", "roughness", "metallic"):
+        # maps may sit next to the OBJ or in <stem>_debug/. Match the suffix, not just
+        # the kind anywhere in the name: MIKU also writes a combined
+        # `textured_mesh_metallic_roughness.png`, which must not become either map.
+        # Exclude this integration's own copies from earlier runs: otherwise a rerun
+        # picks the stale `<name>_<kind>.png` and copies it onto itself.
+        dest = os.path.join(out_dir, f"{name}_{kind}.png")
+        candidates = glob.glob(os.path.join(out_dir, f"*{kind}.png")) + \
+                     glob.glob(os.path.join(out_dir, "**", f"*{kind}.png"), recursive=True)
+        candidates = [p for p in candidates if os.path.abspath(p) != os.path.abspath(dest)]
+        if kind == "roughness":
+            candidates = [p for p in candidates if "metallic" not in os.path.basename(p).lower()]
+        if kind == "albedo" and not candidates:
+            # MIKU's UV albedo atlas is exported as <output stem>.png, without "albedo".
+            atlas = os.path.join(out_dir, "textured_mesh.png")
+            if os.path.isfile(atlas):
+                candidates = [atlas]
+        if candidates:
+            shutil.copy2(max(candidates, key=os.path.getmtime), dest)
+    print("  output:", out_dir)
+    return glb
+
+
 def prep(name, glb=None, faces=40000, repair="full", angle=35, unwrap="smart", formats=("glb",), **options):
     """Repair -> triangle budget -> final normals -> Smart UV -> PBR transfer -> export."""
     glb = glb or newest_mesh(name)
@@ -1647,7 +1772,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "skintokens", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -1789,6 +1914,18 @@ if __name__ == "__main__":
                    use_skeleton="--use-skeleton" in rest, bone_names=skv("--bones", "articulated"),
                    postprocess="--postprocess" in rest, skeleton_style=skv("--style", "articulation"),
                    model=skv("--checkpoint", SKINTOKENS_DEFAULT_MODEL))
+    elif cmd == "miku":
+        rest = a[4:]
+        def mkv(flag, default):
+            return next((x.split("=", 1)[1] for x in rest if x.startswith(flag + "=")), default)
+        miku(name, a[2], a[3], seed=int(mkv("--seed", 0)), steps=int(mkv("--steps", 10)),
+             pbr_steps=int(mkv("--pbr-steps", 20)), pbr_mode=mkv("--pbr-mode", "pack"),
+             resolution=int(mkv("--resolution", 256)), render_size=int(mkv("--render-size", 256)),
+             texture_size=int(mkv("--texture-size", 1024)),
+             guidance=float(mkv("--guidance", "2.0")) if any(x.startswith("--guidance=") for x in rest) else None,
+             prompt=mkv("--prompt", None), albedo_only="--albedo-only" in rest,
+             mv_only="--mv-only" in rest, no_glb="--no-glb" in rest, turbo="--turbo" in rest,
+             offload=mkv("--offload", "sequential"), config=mkv("--config", None))
     elif cmd == "parts":
         rest = a[2:]
         device = rest[rest.index("--device") + 1] if "--device" in rest else "cpu"
