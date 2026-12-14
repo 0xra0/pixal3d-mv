@@ -21,6 +21,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py sprint3d <name> <rgba.png> [--resolution 1024|1536] [--seed N] [--geometry-only]
                                                         One cutout -> vertex-colored output/3D/<name>_sprint3d.glb
                                                         (standalone, run setup_sprint3d.sh once first)
+  pa.py autoremesher <name> [mesh.glb] [--target-quads N] [--require-watertight]
+                                                        Quad-dominant OBJ + triangulated GLB + topology report
+                                                        (CPU, run setup_autoremesher.sh once first)
   pa.py curiomesh <name> [mesh.glb] [--faces N] [--mode auto|balanced|organic|patch|dirty|texture] [--pure-quads]
                                                         GLB -> all-quad low-poly output/3D/<name>_curio.glb + report
                                                         (no Blender/server; run setup_curiomesh.sh once first)
@@ -2081,14 +2084,14 @@ if __name__ == "__main__":
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
                              "flooddiffusion2", "retarget", "watertight", "wtivo",
-                             "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "autoremesher", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    help_requested = cmd in ("watertight", "wtivo") and name in ("-h", "--help")
+    help_requested = cmd in ("watertight", "wtivo", "autoremesher") and name in ("-h", "--help")
     if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
@@ -2105,8 +2108,9 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
-    elif cmd in ("watertight", "wtivo"):
-        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, "watertight.py"), *a[1:]],
+    elif cmd in ("watertight", "wtivo", "autoremesher"):
+        runner = "autoremesher.py" if cmd == "autoremesher" else "watertight.py"
+        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, runner), *a[1:]],
                                  env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "retarget":
         from pathlib import Path

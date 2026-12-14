@@ -77,6 +77,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
+| [AutoRemesher quad remesh](#autoremesher-quad-remesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_autoremesher.obj`, `.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
 | [SUPRA-Tex texture completion](#supra-tex-texture-completion) | `/mnt/ssd/ComfyUI/output/3D/<name>_supratex.glb` |
 | [LATO.2 mesh regeneration](#lato2-topology-aware-mesh-regeneration) | `/mnt/ssd/ComfyUI/output/3D/<name>_lato2.glb` + conditioning render |
@@ -550,6 +551,20 @@ $P pa.py curiomesh sword KnightSword_LP20k_blender.glb --faces 2000 --mode patch
 ```
 
 The pipeline mirrors the Blender add-on: a QEM decimation proxy shrinks the source to ~`faces/2.2` triangles, then TRIAD-Q pairs triangles into quads and closes them with a locally validated manifold. `--mode` selects `auto|balanced|organic|patch|dirty|texture` (Auto picks a flow by mesh diagnostics); `--pure-quads` forces closure repair when pairing leaves triangles. Vertex colors or UV+material are transferred from the original surface to the retopo mesh. Output goes to `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb` plus `<name>_curio.report.json` with face counts, quad ratio and topology stats. A 969k-face Sprint3D lantern → 800 target finished in ~5 s and kept its vertex colors (243 vertices / 1,320 triangles, 0 boundary edges); 100 faces paired into quads, the rest stayed triangles. Pairing quality depends on input topology — meshes with coincident vertices or non-manifold edges may pair poorly; clean with `pa.py prep` first if needed.
+
+### AutoRemesher quad remesh
+
+[AutoRemesher](https://github.com/huxingyi/autoremesher) is a CPU quad-dominant remesher. `pa.py autoremesher` drives its headless CLI in offscreen Qt mode — no Blender and no ComfyUI server. One-time setup clones the pinned source commit (`1068b15`), builds the CLI against system Qt5/TBB and installs `fast-simplification` for the QEM proxy:
+
+```bash
+./setup_autoremesher.sh
+$P pa.py autoremesher chestplate output/3D/chestplate_watertight.glb --target-quads 8000
+$P pa.py autoremesher lamp output/3D/lamp_worldsculpt.glb --faces 8000 --proxy-faces 32000 --require-watertight
+```
+
+The mesh is remeshed in scene coordinates with UV/normal seams merged first (they would otherwise read as separate islands). `--target-quads` (`--faces`) is an approximate goal; `--proxy-faces` simplifies a dense input with QEM first for speed. `--smooth-normal`, `--sharp-edge`, `--adaptivity`, `--anisotropy` and `--edge-scaling` expose the native controls. Output goes to `/mnt/ssd/ComfyUI/output/3D/<name>_autoremesher.obj` (AutoRemesher's native quads, triangles and pentagons, deduplicated), `<name>_autoremesher.glb` (a triangulated copy for the existing pipeline, vertex colors transferred) and `<name>_autoremesher.report.json` (face counts, boundary/non-manifold edges, winding, surface-area ratio, options). Each run prints the output surface area as a share of the input so major shape loss is visible (e.g. 88% flagged a lantern that lost detail).
+
+AutoRemesher does **not** guarantee a closed result: an untouched watertight input can come back with open edges (the chestplate produced 84, the brass lantern 12). Run `pa.py watertight` (WTiVo) **before** AutoRemesher when a closed surface matters — a WTiVo-first lantern remeshed to 11,353 quads with 0 boundary edges. `--require-watertight` rejects any output with boundary, non-manifold or inconsistently wound edges and leaves the previous files untouched (no partial writes); without it the run still writes the files and prints a warning. Inputs must be a different file from the output names, so a rerun cannot clobber its own source. A rerun replaces the previous result. Set `PA_AUTOREMESHER_ROOT` to override the source/build directory.
 
 ### PBRMaterial Generator (AI-free PBR maps)
 

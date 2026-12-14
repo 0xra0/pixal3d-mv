@@ -87,3 +87,6 @@ dev/motion2mixamo/
 
 # WTiVo Linux/ROCm builds and PixelArtistry reference workflows
 /dev/wtivo/
+
+# AutoRemesher source and Qt build
+/dev/autoremesher/
