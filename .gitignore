@@ -76,6 +76,11 @@ dev/supra/
 # LATO.2 source, HIP spconv dependency, checkpoints and cached DINOv2
 dev/lato2/
 
+# Motion2MixamoRig source, venv, gated assets, weights and runs
+dev/motion2mixamo/
+
 # WorldSculpt checkout, scene inputs and model checkpoints
 /dev/worldsculpt/
 
+# FloodDiffusion2 source, UMT5 and motion checkpoint
+/dev/flooddiffusion2/

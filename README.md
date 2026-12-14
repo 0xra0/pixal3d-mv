@@ -72,11 +72,14 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | [MeshAxiom + MIKU](#meshaxiom--miku) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom_miku.glb` |
 | [WorldSculpt scene reconstruction](#worldsculpt-scene-reconstruction) | `/mnt/ssd/ComfyUI/output/3D/<name>_worldsculpt.glb` |
+| [FloodDiffusion2 text to motion](#flooddiffusion2-text-to-motion) | `/mnt/ssd/ComfyUI/output/FloodDiffusion2/<name>/run_*/` (BVH, MP4 and NPZ) |
+| [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
 | [SUPRA-Tex texture completion](#supra-tex-texture-completion) | `/mnt/ssd/ComfyUI/output/3D/<name>_supratex.glb` |
 | [LATO.2 mesh regeneration](#lato2-topology-aware-mesh-regeneration) | `/mnt/ssd/ComfyUI/output/3D/<name>_lato2.glb` + conditioning render |
+| [Motion2MixamoRig](#motion2mixamorig) | `/mnt/ssd/ComfyUI/output/Motion2Mixamo/<name>/` (animated GLB, motion data, previews and diagnostics) |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -345,6 +348,10 @@ Result: `output/PBRFusion4/<name>_{depth,depth_filtered,normal,normal_scharr,int
 
 ### SkinTokens automatic character rigging (local, ROCm)
 
+**Blender playback** requires an animation clip. SkinTokens adds bones and skin weights. With a static input, the timeline stays still until you keyframe the armature or retarget a compatible animation. To check the rig in Blender, select the armature, enter Pose Mode, select a bone and press `R` to rotate it. Press `Esc` to cancel the test.
+
+Importing a FloodDiffusion2 BVH creates a separate human armature. Use [retarget](#animate-a-skintokens-humanoid) to bake the action onto your character. The giraffe example needs quadruped motion even when its bones have Mixamo names.
+
 [SkinTokens / TokenRig](https://github.com/VAST-AI-Research/SkinTokens) predicts a complete skeleton plus per-vertex skinning weights from a single character mesh. This uses [Aero-Ex's dependency-free ComfyUI port](https://github.com/Aero-Ex/ComfyUI-SkinTokens), which runs on ComfyUI's own model code (no Blender, flash-attn, transformers or diffusers needed) and works on gfx1030:
 
 ```bash
@@ -444,6 +451,45 @@ $P pa.py worldsculpt lamp "$scene" --instances obj12,obj13 --max-views 2 --face-
 - Each run creates a new directory in `ComfyUI/output/WorldSculpt/<name>/`. Inspect `_crops/objNN/` for camera-aligned images and `_recon/objNN/mesh.pt` for reconstructed meshes. The final GLB goes to `ComfyUI/output/3D/<name>_worldsculpt.glb`. Both GLBs convert the input Blender Z-up coordinates to glTF Y-up.
 - For your own scene, supply a directory with `transforms.json` containing `w`, `h`, `fl_x`, `fl_y`, `cx`, `cy`, `frames` (RGB `file_path` and Blender camera-to-world `transform_matrix`) and `instances` (integer `pass_index` and `aabb_world` min/max corners). For instance 12 and the first frame use a white-on-black mask at `masks/obj12/0000.png`. Frame numbers follow the zero-based order in `frames`.
 
+### FloodDiffusion2 text to motion
+
+[AlayaLab/FloodDiffusion2](https://github.com/AlayaLab/FloodDiffusion2) generates a 22-joint human animation from one or more text prompts. This command uses the HumanML3D 60k checkpoint at 20 fps. It runs in the ComfyUI Python environment with the server stopped.
+
+```bash
+./setup_flooddiffusion2.sh
+$P pa.py flooddiffusion2 jumpingjacks "a person performs jumping jacks repeatedly, jumping with legs apart and raising both arms overhead" --frames 80 --seed 42
+$P pa.py flooddiffusion2 sequence "a person walks forward" "a person stops and raises both arms" --frames 120 --seed 12
+```
+
+Setup pins the source and verifies the [published weights](https://huggingface.co/AlayaLab/FloodDiffusion2) against the upstream manifest. Allow about 15.3 GB of downloads and 27 GB of free space during extraction. Only the HumanML3D checkpoint and UMT5 encoder assets are installed. Set `PA_FLOODDIFFUSION2_ROOT` to change the installation directory or `COMFY_PYTHON` to select the interpreter. Keep the existing ROCm PyTorch build. Inference uses NumPy, SciPy, OmegaConf, Diffusers, Transformers, ftfy and SentencePiece. Setup uses huggingface_hub. The preview uses OpenCV and FFmpeg with libx264.
+
+`--frames` is the total clip length (default 80, four seconds). Quoted prompts split that time evenly in order. The switch changes the text conditioning, but the character may continue the previous action. In the sequence example above, seed 12 slowed to a stop and missed the arm raise. Preview each result and try another seed or generate separate clips when timing matters. Each run creates a fresh directory under `ComfyUI/output/FloodDiffusion2/<name>/`.
+
+- `<name>.bvh` contains root motion and local rotations. In Blender, import Motion Capture (.bvh) with scale 0.01, -Z forward, Y up and Update Scene FPS enabled. Add `--rig character.glb` to the generation command to also animate a character. The neutral skeleton conversion approximates the generated joint positions, so check foot contact before using the clip in a game.
+- `<name>.mp4` previews the BVH skeleton. The left limbs are teal and the right limbs are orange. Use `--no-preview` to skip video encoding.
+- `<name>.npz` stores the original `features` (frames × 263), recovered `joints` (frames × 22 × 3, Y up in metres), `prompts`, exclusive segment `ends`, `fps` and `seed`.
+
+This workflow needs no SMPL-H body mesh or training dataset. Path-conditioned and SEED checkpoints are outside this command.
+
+### Animate a SkinTokens humanoid
+
+Start with an upright humanoid GLB in a T or A pose. Use `--bones mixamo` when rigging it with SkinTokens. The transfer expects a single skinned armature, named limbs and a head above and between the shoulders. Use Blender with the glTF and BVH importers enabled. Set `BLENDER_BIN` if Blender is outside your PATH.
+
+```bash
+# Rig once with ComfyUI running. Skip this for an existing Mixamo-style SkinTokens rig.
+$P pa.py skintokens hero meshes/hero.glb --bones mixamo
+
+# Reuse an existing FloodDiffusion2 BVH without running inference again.
+$P pa.py retarget hero_wave output/SkinTokens/hero.glb path/to/wave.bvh
+
+# Or generate a new motion and apply it in the same command.
+$P pa.py flooddiffusion2 hero_jump "a person performs jumping jacks" --frames 80 --rig output/SkinTokens/hero.glb
+```
+
+Open the resulting `.blend` in `ComfyUI/output/Retarget/<name>/run_*/` and press Space. The timeline spans the clip at 20 fps. The adjacent `.glb` has the same action baked onto the character. Both commands leave the original rig and motion intact. The FloodDiffusion2 MP4 still previews the source skeleton.
+
+Blender transfers rotations relative to the bind pose, scales travel by leg length and lifts the hips if the mesh sinks below its starting floor. When both toes and the head face backward in the initial FloodDiffusion2 pose, it reverses the depth axis during transfer. Check the result for foot sliding, hand placement and unwanted turns. The 22-joint source does not animate individual fingers or lock feet in place.
+
 ### Sprint3D single-image mesh
 
 [Sprint3D](https://github.com/AlayaLab/sprint3d) replaces the four rectified flows of [Pixal3D](https://github.com/TencentARC/Pixal3D) with distilled LoRA students. This rig runs the students against the existing BF16 GGUF Pixal3D bases and ROCm decoders in a standalone process, leaving the `mesh` and `all` workflows untouched. One transparent cut-out is enough; the output is a vertex-colored GLB.
@@ -520,6 +566,31 @@ $P pa.py lato2 lamp /mnt/ssd/ComfyUI/input/lantern_cutout.png --vert-num 2000
 ```
 
 Upstream targets CUDA 12.4 with spconv; this rig has no ROCm spconv wheel, so setup installs a pinned [HIP port](https://github.com/ZJLi2013/spconv_rocm) into the ComfyUI env and `lato2_compat.py` supplies the torch/ROCm include paths its JIT compiler needs, plus a small `scatter_mean` shim for the CUDA-only `torch_scatter` package. Setup also caches DINOv2 (`dinov2_vitl14_reg`), TRELLIS image-large sparse-structure weights and BiRefNet under `dev/lato2/ckpt`, so inference runs offline. Set `PA_LATO2_ROOT` to relocate source/weights. Verified on gfx1030: the bundled spaceman at 2000 target vertices completes in ~95 s including the first HIP JIT compile (~3.3k-vertex / 6.4k-face GLB); image2mesh on a bundled example takes ~4m20s (~4.5k vertices / 7.6k faces). Expect some holes, as upstream notes.
+
+### Motion2MixamoRig
+
+[Motion2MixamoRig](https://github.com/MaxLiu22/Motion2MixamoRig) transfers the motion of one clearly visible person in a video to a Mixamo character. A still image produces a short held pose. Use video for movement. The command runs without a ComfyUI server.
+
+Setup creates a virtual environment that reuses the ComfyUI PyTorch installation. Supply the following licensed files locally.
+
+- `SMPLX_NEUTRAL.npz` from [smpl-x.is.tue.mpg.de](https://smpl-x.is.tue.mpg.de/) (free registration)
+- a Mixamo character in **FBX Binary, T-pose** format from [mixamo.com](https://www.mixamo.com/) (Adobe account)
+
+```bash
+./setup_motion2mixamo.sh
+root=dev/motion2mixamo
+# Put SMPLX_NEUTRAL.npz in $root/assets/body_models/smplx/ and the FBX in $root/assets/mixamo/.
+$P pa.py motion2mixamo dance demo.mp4 "$root/assets/mixamo/X_Bot.fbx"
+$P pa.py motion2mixamo pose pose.jpg "$root/assets/mixamo/X_Bot.fbx" --image
+```
+
+The first run downloads about 5 GB of weights. Set `PA_M2MR_ROOT` before setup and inference to relocate the installation. If the body model lives elsewhere, `--smplx /path/to/SMPLX_NEUTRAL.npz` links it into the installation and leaves any existing model intact. The upstream `"$root/.venv/bin/m2mr" doctor` checks for sample media under `assets/video/` or `assets/image/`. The command above accepts media from any folder.
+
+Use a fresh name for each run. In `ComfyUI/output/Motion2Mixamo/<name>/`, import `mixamo_character.glb` into Blender using File → Import → glTF 2.0. Set the scene to 30 fps before importing and fit the timeline to the action. The directory also contains `skeleton_motion.npz`, `mixamo_rotations.npz`, `run.json` and, when the quality check succeeds, `diagnostics.json`. Review the reported body intersections before using the clip. Previews are in `videos/` or `images/`. Use `--no-preview` to skip them.
+
+On the RX 6800 use the default `--device cuda` for PyTorch ROCm. The runner disables exhaustive convolution benchmarking after GVHMR initializes. RTMPose uses the CPU when ONNX Runtime lacks a CUDA provider. A 179-frame video with previews took 116 seconds and a still took 38 seconds on this machine. The CLI also accepts `--device cpu` and `--device mps`. Finger tracking is disabled.
+
+The GVHMR weights are for non-commercial research. SMPL-X and Mixamo assets have separate license terms.
 
 ### MIKU PBR generation (local, ROCm)
 

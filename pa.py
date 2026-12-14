@@ -10,6 +10,11 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
+  pa.py retarget <name> <rig.glb> <motion.bvh>        SkinTokens Mixamo humanoid + FloodDiffusion2 -> animated GLB and
+                                                        Blender scene in output/Retarget/<name>/ (requires Blender)
+  pa.py flooddiffusion2 <name> "<motion>" ["<next motion>" ...] [--frames N] [--seed N] [--rig rig.glb]
+                                                        Text -> BVH, MP4 and NPZ in output/FloodDiffusion2/<name>/
+                                                        (standalone, run setup_flooddiffusion2.sh once first)
   pa.py worldsculpt <name> <scene_dir> [--instances obj01,obj02] [--prepare-only] [--max-views N]
                                                         Calibrated scene + masks + boxes -> output/3D/<name>_worldsculpt.glb
                                                         (standalone geometry, run setup_worldsculpt.sh once first)
@@ -29,6 +34,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py lato2 <name> <mesh.glb|image.png> [--vert-num N] [--seed N] [--vflow-steps N] [--tflow-steps N]
                                                         Mesh or image -> topology-aware output/3D/<name>_lato2.glb
                                                         (V-Flow + T-Flow on gfx1030; run setup_lato2.sh once first)
+  pa.py motion2mixamo <name> <video|image> <rig.fbx> [--smplx FILE] [--device cuda] [--image]
+                                                        Single-person clip + Mixamo rig -> animated GLB in
+                                                        output/Motion2Mixamo/<name>/ (needs gated SMPL-X + Mixamo FBX)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> output/3D/<name>_meshaxiom.glb
                                                         [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
@@ -102,7 +110,7 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         [--repetition-penalty F] [--use-skeleton] [--bones NAME]
                                                         [--postprocess] [--style NAME] [--checkpoint NAME]
                                                         SkinTokens/TokenRig: character mesh -> predicted skeleton +
-                                                        skin weights -> rigged GLB; run setup_skintokens.sh once first,
+                                                        skin weights -> rigged GLB (no motion generated). Run setup_skintokens.sh once,
                                                         then restart ComfyUI. -> output/SkinTokens/<name>.glb
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
@@ -827,6 +835,36 @@ def lato2(name, mesh, vert_num=2000, seed=42, vflow_steps=24, tflow_steps=50):
     return out
 
 
+def motion2mixamo(name, source, rig, smplx=None, device="cuda", image=False, no_preview=False):
+    """Retarget video/still motion onto a Mixamo character (Motion2MixamoRig)."""
+    if not os.path.isfile(source):
+        sys.exit(f"no such input: {source}")
+    if not os.path.isfile(rig):
+        sys.exit(f"no such Mixamo rig FBX: {rig}")
+    root = os.environ.get("PA_M2MR_ROOT", os.path.join(HERE, "dev", "motion2mixamo"))
+    if not os.path.isfile(os.path.join(root, ".venv", "bin", "python")):
+        sys.exit("Motion2MixamoRig is not set up - run setup_motion2mixamo.sh first")
+    out_dir = os.path.join(COMFY, "output", "Motion2Mixamo", name)
+    if os.path.isfile(os.path.join(out_dir, "mixamo_character.glb")):
+        sys.exit(f"refusing to overwrite: {out_dir}")
+
+    args = [os.path.join(root, ".venv", "bin", "python"), "-u", os.path.join(HERE, "motion2mixamo_runner.py"),
+            os.path.abspath(source), os.path.abspath(rig), out_dir,
+            "--device", device]
+    if smplx:
+        args += ["--smplx", os.path.abspath(smplx)]
+    if image:
+        args.append("--image")
+    if no_preview:
+        args.append("--no-preview")
+    print(f"  Motion2MixamoRig: {os.path.basename(source)} + {os.path.basename(rig)} -> {out_dir}", flush=True)
+    result = subprocess.run(args)
+    if result.returncode or not os.path.isfile(os.path.join(out_dir, "mixamo_character.glb")):
+        sys.exit("Motion2MixamoRig failed - see the log above")
+    print("  GLB:", os.path.join(out_dir, "mixamo_character.glb"))
+    return out_dir
+
+
 def meshaxiom(name, image, face_budget=4000, seed=2026082301, background="auto"):
     """Run MeshAxiom-Base Exact in its own process and keep its per-run geometry reports."""
     if not os.path.isfile(image):
@@ -1387,6 +1425,7 @@ def skintokens(name, mesh, seed=0, num_beams=10, top_k=5, top_p=0.95, temperatur
     out = os.path.join(out_dir, f"{name}.glb")
     shutil.copy2(produced[-1], out)
     print("  rigged mesh:", out)
+    print("  SkinTokens adds bones and weights. For Blender playback, animate the rig or retarget a clip to it.")
     return out
 
 
@@ -2038,7 +2077,9 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
-                             "curiomesh", "pbrgen", "supratex", "lato2", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "flooddiffusion2", "retarget",
+                             "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -2060,6 +2101,16 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd == "retarget":
+        from pathlib import Path
+        from retarget import retarget
+        parser = argparse.ArgumentParser(prog="pa.py retarget <name>", allow_abbrev=False)
+        parser.add_argument("rig", type=Path, help="SkinTokens humanoid GLB rigged with --bones mixamo")
+        parser.add_argument("motion", type=Path, help="FloodDiffusion2 BVH in centimetres")
+        retarget(name, **vars(parser.parse_args(a[2:])), comfy=COMFY)
+    elif cmd == "flooddiffusion2":
+        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, "flooddiffusion2.py"), *a[1:]],
+                                 env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "worldsculpt":
         from worldsculpt import run_worldsculpt
         run_worldsculpt(name, a[2:], python=PY, comfy=COMFY)
@@ -2116,6 +2167,15 @@ if __name__ == "__main__":
         parser.add_argument("--vflow-steps", type=int, help="V-Flow Euler steps (default 24)")
         parser.add_argument("--tflow-steps", type=int, help="T-Flow Euler steps (default 50)")
         lato2(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "motion2mixamo":
+        parser = argparse.ArgumentParser(prog="pa.py motion2mixamo <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("source", help="single-person video or still image")
+        parser.add_argument("rig", help="Mixamo character FBX (Binary, T-pose)")
+        parser.add_argument("--smplx", help="path to SMPLX_NEUTRAL.npz")
+        parser.add_argument("--device", choices=("cpu", "cuda", "mps"), help="extraction device (default cuda)")
+        parser.add_argument("--image", action="store_true", help="source is a still image")
+        parser.add_argument("--no-preview", action="store_true", help="skip preview videos/images")
+        motion2mixamo(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")

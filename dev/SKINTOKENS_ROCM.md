@@ -60,8 +60,9 @@ mesh extension anywhere after `<name>` so `pa.py skintokens hero path/to/hero.gl
 - `num_beams=1` samples a single sequence — much faster, less robust. Try a different `--seed` if a
   skeleton comes out malformed.
 - Already-skinned meshes are read at bind pose; a mesh stored posed is baked to that pose.
-- `mixamo`/`vroid` naming stores the rest pose with no joint rotation so the corresponding
-  animation libraries play directly; `ue5` adds a `root` bone.
+- `mixamo`/`vroid` naming stores the rest pose with no joint rotation. Check the bone hierarchy
+  and rest pose before applying a clip. Names alone do not guarantee compatibility.
+  `ue5` adds a `root` bone. SkinTokens generates no animation keyframes.
 - The node runs under `comfy.model_management` controls, so ComfyUI's `--cache-none` (launch
   script default) prevents the rig model from resident-blocking later stages.
 - Generation is stochastic; outputs are not bit-reproducible across ComfyUI/PyTorch versions even
