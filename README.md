@@ -74,6 +74,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [WorldSculpt scene reconstruction](#worldsculpt-scene-reconstruction) | `/mnt/ssd/ComfyUI/output/3D/<name>_worldsculpt.glb` |
 | [WTiVo watertight meshes](#wtivo-watertight-meshes) | `/mnt/ssd/ComfyUI/output/3D/<name>_watertight.glb` (geometry only) |
 | [FloodDiffusion2 text to motion](#flooddiffusion2-text-to-motion) | `/mnt/ssd/ComfyUI/output/FloodDiffusion2/<name>/run_*/` (BVH, MP4 and NPZ) |
+| [HY-Motion 1.0 text to motion](#hy-motion-10-text-to-motion) | `output/HYMotion/<name>/` (NPZ, FBX, optional animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
@@ -472,6 +473,20 @@ Setup pins the source and verifies the [published weights](https://huggingface.c
 - `<name>.npz` stores the original `features` (frames × 263), recovered `joints` (frames × 22 × 3, Y up in metres), `prompts`, exclusive segment `ends`, `fps` and `seed`.
 
 This workflow needs no SMPL-H body mesh or training dataset. Path-conditioned and SEED checkpoints are outside this command.
+
+### HY-Motion 1.0 text to motion
+
+[HY-Motion 1.0](https://github.com/Tencent-Hunyuan/HY-Motion-1.0) (Tencent Hunyuan) is a billion-parameter DiT + flow-matching text-to-motion model. `pa.py hymotion` drives the installed [ComfyUI-HY-Motion1](https://github.com/jtydhr88/ComfyUI-HY-Motion1) wrapper through the ComfyUI API, so it reuses the local checkpoints and needs no second venv. Unlike FloodDiffusion2 it generates SMPL-H motion and always writes an NPZ plus an FBX; with `--rig` it also retargets the clip onto a Mixamo-style GLB and writes an animated GLB. Keep the ComfyUI server running.
+
+```bash
+./setup_hymotion.sh                         # once: verify node pack, weights and dependencies
+$P pa.py hymotion jog "A person jogs in place, gradually slowing to a stop." --duration 4 --seed 42
+$P pa.py hymotion hero_jump "a person jumps and lands in a crouch" --rig output/SkinTokens/hero.glb
+```
+
+The default is the 0.46B `HY-Motion-1.0-Lite` checkpoint with a local 5 GB Qwen3-8B Q4_K_M GGUF text encoder running on CPU (`--model standard` selects the 1.0B checkpoint, `--llm int8` the unfused encoder). CPU offload is the default because the node's balanced GPU+CPU mode exhausts both VRAM and RAM on this 16 GB card; `--llm-gpu` opts into that mode anyway. `--duration` (0.5–12 s), `--seed`, `--samples` (1–4), `--cfg` (1–15), `--yaw` and `--scale` map to the Generate/Retarget nodes. Prompts must be English and under 60 words, describing only limb/torso action: animals, props, cameras, multiple people, clothing and loop/in-place modes are not supported.
+
+Output goes to `output/HYMotion/<name>/`: `<name>_*.npz` (SMPL-H `keypoints3d`, `rot6d`, `transl`, root rotations, text, duration and seed), `<name>_*.fbx` (wooden-boy character or a Mixamo FBX), `<name>_*.glb` (only with `--rig`) and `<name>.report.json` (frames, duration and file sizes). Each run stages outputs in a private ComfyUI directory, validates the NPZ and copies only finished files, so a failed run never leaves a partial result. `--rig` expects a Mixamo-bone GLB — for example one produced by `pa.py skintokens … --bones mixamo`; check foot contact and hand placement after retargeting. Set `PA_HYMOTION_PACK`, `PA_HYMOTION_MODELS` or `COMFY_DIR` to override the local paths.
 
 ### Animate a SkinTokens humanoid
 

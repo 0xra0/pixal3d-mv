@@ -20,7 +20,7 @@ NAF_ENV = {"TRELLIS2_REAL_NAF": "1",
 STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10),
                "hi3d": (12, 10), "hair": (8, 6), "cutout": (6, 4), "upscale": (10, 6), "ideo": (12, 10),
                "alpha": (12, 10), "marigold": (12, 10), "moge": (10, 8), "pbrfusion4": (10, 8),
-               "skintokens": (10, 8), "miku": (14, 12)}
+               "skintokens": (10, 8), "miku": (14, 12), "hymotion": (10, 6)}
 
 
 def server_pid(port):

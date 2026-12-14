@@ -15,6 +15,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py flooddiffusion2 <name> "<motion>" ["<next motion>" ...] [--frames N] [--seed N] [--rig rig.glb]
                                                         Text -> BVH, MP4 and NPZ in output/FloodDiffusion2/<name>/
                                                         (standalone, run setup_flooddiffusion2.sh once first)
+  pa.py hymotion <name> "<motion>" [--rig mixamo.glb] [--model lite|standard] [--duration N] [--seed N]
+                                                        Tencent HY-Motion 1.0 text -> 3D motion in output/HYMotion/<name>/
+                                                        (NPZ + FBX, animated GLB with --rig; run setup_hymotion.sh once first)
   pa.py worldsculpt <name> <scene_dir> [--instances obj01,obj02] [--prepare-only] [--max-views N]
                                                         Calibrated scene + masks + boxes -> output/3D/<name>_worldsculpt.glb
                                                         (standalone geometry, run setup_worldsculpt.sh once first)
@@ -2084,14 +2087,14 @@ if __name__ == "__main__":
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
                              "flooddiffusion2", "retarget", "watertight", "wtivo",
-                             "autoremesher", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "autoremesher", "hymotion", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    help_requested = cmd in ("watertight", "wtivo", "autoremesher") and name in ("-h", "--help")
+    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion") and name in ("-h", "--help")
     if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
@@ -2108,8 +2111,8 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
-    elif cmd in ("watertight", "wtivo", "autoremesher"):
-        runner = "autoremesher.py" if cmd == "autoremesher" else "watertight.py"
+    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion"):
+        runner = {"autoremesher": "autoremesher.py", "hymotion": "hymotion.py"}.get(cmd, "watertight.py")
         sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, runner), *a[1:]],
                                  env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "retarget":
