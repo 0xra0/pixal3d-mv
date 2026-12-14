@@ -21,7 +21,8 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         One image -> 6 AI-free PBR maps -> output/PBRGen/<name>/
                                                         (no weights/server; run setup_pbrgen.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
-                                                        One image -> untextured output/3D/<name>_meshaxiom.glb
+                                                        One image -> output/3D/<name>_meshaxiom.glb
+                                                        [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
                                                         (standalone, run setup_meshaxiom.sh once first)
   pa.py prep  <name> [mesh.glb] [faces]                 Blender headless: game-ready pass -> output/3D/<name>_lp.glb
                                                         (default: newest raw mesh, 40000 triangles, full repair)
@@ -781,6 +782,42 @@ def meshaxiom(name, image, face_budget=4000, seed=2026082301, background="auto")
     return out
 
 
+def meshaxiom_miku(name, image, *, reuse_mesh=None, front_axis="+x", miku_seed=0, miku_steps=10,
+                   pbr_steps=20, pbr_mode="pack", texture_size=1024, **geometry):
+    """Generate geometry once, then let MIKU unwrap and texture the aligned copy."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if min(miku_steps, pbr_steps) < 1 or not 0 <= miku_seed < 2**63:
+        sys.exit("MIKU step counts must be positive and --miku-seed must be between 0 and 2^63 - 1")
+    if reuse_mesh and geometry:
+        sys.exit("--reuse-mesh cannot be combined with --face-budget, --background or --seed")
+    if reuse_mesh is None:
+        miku_runner()  # Catch missing weights before running the geometry model.
+        source = meshaxiom(name, image, **geometry)
+    else:
+        source = reuse_mesh
+    if not os.path.isfile(source):
+        sys.exit(f"no such mesh: {source}")
+
+    # A fresh output directory keeps earlier runs and debug maps out of this bake.
+    root = os.path.join(HERE, "output", "Miku", name)
+    os.makedirs(root, exist_ok=True)
+    run = tempfile.mkdtemp(prefix="meshaxiom_", dir=root)
+    aligned = os.path.join(run, "aligned.glb")
+    result = subprocess.run([PY, os.path.join(HERE, "meshaxiom_miku.py"), source, aligned, front_axis])
+    if result.returncode:
+        sys.exit("MeshAxiom mesh preparation failed - see the log above")
+    baked = miku(name, aligned, image, seed=miku_seed, steps=miku_steps, pbr_steps=pbr_steps,
+                 pbr_mode=pbr_mode, texture_size=texture_size, out_dir=run)
+    if not os.path.getsize(baked):
+        sys.exit("MIKU exported an empty GLB")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_meshaxiom_miku.glb")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    shutil.copyfile(baked, out)
+    print("  PBR GLB:", out)
+    return out
+
+
 def hi3d_arguments(rest):
     """hi3d CLI: [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline] [--local] [--chain]."""
     rest, flags, i = list(rest), {}, 0
@@ -1444,10 +1481,28 @@ MIKU_REPO = os.environ.get("PA_MIKU_REPO", os.path.join(HERE, "dev", "miku", "MI
 MIKU_PBR_MODES = ("pack", "nonpack")
 
 
+def miku_runner():
+    if not os.path.isdir(MIKU_REPO):
+        sys.exit("no MIKU checkout - run setup_miku.sh once first")
+    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
+        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
+    runner = os.path.join(MIKU_REPO, "infer_miku.py")
+    if not os.path.isfile(runner):
+        sys.exit(f"missing {runner} - rerun setup_miku.sh")
+    weights = os.path.join(MIKU_REPO, "checkpoints")
+    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
+                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
+                "flux2-klein-base-9b/model_index.json")
+    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
+    if missing:
+        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
+    return runner
+
+
 def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
          resolution=512, render_size=512, texture_size=1024, guidance=None,
          prompt=None, albedo_only=False, mv_only=False, no_glb=False, turbo=False,
-         offload="sequential", config=None):
+         offload="sequential", config=None, out_dir=None):
     """MIKU PBR generation: reference image + mesh -> UV albedo/MR maps baked into a PBR GLB.
 
     MIKU (DreamTechAI/MIKU, SIGGRAPH Asia 2026) is a standalone CUDA pipeline, not a ComfyUI
@@ -1466,21 +1521,8 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
     mesh, image = os.path.abspath(mesh), os.path.abspath(image)
     if pbr_mode not in MIKU_PBR_MODES:
         sys.exit(f"unknown pbr_mode {pbr_mode!r}; choose from {', '.join(MIKU_PBR_MODES)}")
-    if not os.path.isdir(MIKU_REPO):
-        sys.exit("no MIKU checkout - run setup_miku.sh once first")
-    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
-        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
-    runner = os.path.join(MIKU_REPO, "infer_miku.py")
-    if not os.path.isfile(runner):
-        sys.exit(f"missing {runner} - rerun setup_miku.sh")
-    weights = os.path.join(MIKU_REPO, "checkpoints")
-    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
-                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
-                "flux2-klein-base-9b/model_index.json")
-    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
-    if missing:
-        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
-    out_dir = os.path.join(HERE, "output", "Miku", name)
+    runner = miku_runner()
+    out_dir = out_dir or os.path.join(HERE, "output", "Miku", name)
     os.makedirs(out_dir, exist_ok=True)
     out_obj = os.path.join(out_dir, "textured_mesh.obj")
     args = [PY, runner, "--mesh", mesh, "--image", image, "--output", out_obj,
@@ -1530,7 +1572,7 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
         print("  GLB:", glb)
     else:
         # Some MIKU versions name the export after --output; find any fresh GLB under the out dir.
-        found = glob.glob(os.path.join(out_dir, "*.glb"))
+        found = [path for path in glob.glob(os.path.join(out_dir, "*.glb")) if os.path.abspath(path) != mesh]
         if not found:
             sys.exit("MIKU produced no GLB - check the inference log")
         glb = max(found, key=os.path.getmtime)
@@ -1980,7 +2022,22 @@ if __name__ == "__main__":
         parser.add_argument("--face-budget", type=int, help="target triangles, 100 to 30000 (default 4000)")
         parser.add_argument("--seed", type=int, help="vertex sampling seed (default 2026082301)")
         parser.add_argument("--background", choices=("auto", "alpha", "keep", "remove"))
-        meshaxiom(name, **vars(parser.parse_args(a[2:])))
+        parser.add_argument("--miku", action="store_true", help="unwrap and bake PBR maps after MeshAxiom")
+        group = parser.add_argument_group("MIKU options (require --miku)")
+        group.add_argument("--reuse-mesh", metavar="GLB", help="use an existing MeshAxiom GLB instead of generating it")
+        group.add_argument("--front-axis", choices=("+x", "-x", "+z", "-z"), help="source GLB front (default +x)")
+        group.add_argument("--miku-seed", type=int, help="albedo sampling seed (default 0)")
+        group.add_argument("--miku-steps", type=int, help="albedo steps (default 10)")
+        group.add_argument("--pbr-steps", type=int, help="metallic and roughness steps (default 20)")
+        group.add_argument("--pbr-mode", choices=MIKU_PBR_MODES, help="PBR inference mode (default pack)")
+        group.add_argument("--texture-size", type=int, choices=(512, 1024, 2048, 4096), help="UV atlas size (default 1024)")
+        opts = vars(parser.parse_args(a[2:]))
+        if opts.pop("miku", False):
+            meshaxiom_miku(name, **opts)
+        else:
+            if opts.keys() - {"image", "face_budget", "seed", "background"}:
+                parser.error("MIKU options require --miku")
+            meshaxiom(name, **opts)
     elif cmd == "asset":
         source, options = production_arguments(a[2:], cmd)
         raw = os.path.abspath(source or newest_mesh(name))

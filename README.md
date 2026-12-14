@@ -70,6 +70,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | 4 views | `/mnt/ssd/ComfyUI/input/<name>_views/{front,left,back,right}.png` |
 | Raw mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_*.glb` (original generated mesh) |
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
+| [MeshAxiom + MIKU](#meshaxiom--miku) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom_miku.glb` |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
@@ -389,6 +390,32 @@ With one transparent front view, `--background alpha --face-budget 4000 --seed 2
 | [Edited fit-test GLB](output/3D/vampire_chestplate_fit.glb) | 3,938 | [Front](output/3D/vampire_chestplate_fit_front.png) · [Side](output/3D/vampire_chestplate_fit_side.png) · [Back](output/3D/vampire_chestplate_fit_back.png) · [Three-quarter](output/3D/vampire_chestplate_fit_angle.png) |
 
 The separate fit-test copy opens both armholes, removes loose fragments, corrects winding and replaces the malformed central stone with a faceted garnet. It uses simple materials. The armhole rims still need cleanup, and neither version has been fitted or rigged to a character.
+
+### MeshAxiom + MIKU
+
+Add `--miku` to generate a low-poly mesh and bake albedo, metallic and roughness from the same reference. The models run sequentially in separate processes without a ComfyUI server. Use a front-facing cutout for the clearest texture reference.
+
+```bash
+./setup_meshaxiom.sh
+./setup_miku.sh
+$P pa.py meshaxiom cuirass front.png --background alpha --face-budget 4000 --miku
+```
+
+MeshAxiom keeps its raw GLB. The handoff removes degenerate and duplicate triangles and corrects winding where possible. Where folded faces cancel a vertex normal, it splits that vertex so each face retains its own normal.
+
+The prepared copy rotates from +X to +Z for MIKU. Use `--front-axis=+z`, `--front-axis=-x` or `--front-axis=-z` if the source faces another way. MIKU generates UVs and bakes the surface. Open boundaries or capped armholes still need geometry work.
+
+To retry just the material pass, use the same reference and the raw GLB from the first run.
+
+```bash
+$P pa.py meshaxiom cuirass front.png --miku \
+    --reuse-mesh /mnt/ssd/ComfyUI/output/3D/cuirass_meshaxiom.glb \
+    --miku-seed 7 --miku-steps 4 --pbr-steps 4 --texture-size 1024
+```
+
+- `--seed`, `--face-budget` and `--background` control geometry generation. Omit these when using `--reuse-mesh`.
+- `--miku-seed` defaults to 0. The full bake uses 10 albedo steps, 20 PBR steps, `--pbr-mode pack` and a 1024px atlas. Four steps per pass are useful for a quick check.
+- The finished GLB goes to `ComfyUI/output/3D/<name>_meshaxiom_miku.glb`. Each run keeps the aligned input, OBJ, GLB, separate PNG maps and camera previews under `output/Miku/<name>/meshaxiom_*/`. The embedded texture uses green for roughness and blue for metallic.
 
 ### Sprint3D single-image mesh
 
