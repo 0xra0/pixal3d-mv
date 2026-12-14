@@ -24,30 +24,30 @@ if [[ $(git -C "$repo" rev-parse HEAD) != "$revision" ]]; then
     exit 1
 fi
 
+# CPU surface reconstruction runs inside the same interpreter as generation.
+"$python" -c 'from meshlib import mrmeshpy, mrmeshnumpy' 2>/dev/null ||
+    "$python" -m pip install meshlib==3.1.2.192
 mkdir -p "$students"
 "$python" - "$students" <<'PY'
-import hashlib, sys
+import hashlib, json, sys
+import cv2
+from scipy.spatial import cKDTree
 from pathlib import Path
 from huggingface_hub import hf_hub_download
 
 dest = Path(sys.argv[1])
 repo = "AlayaLab/sprint3d"
-for name in ("students.json", "structure_student.safetensors", "coarse_shape_student.safetensors",
-             "fine_shape_student.safetensors", "texture_student.safetensors", "README.md"):
-    path = Path(hf_hub_download(repo, name, local_dir=dest, local_dir_use_symlinks=False))
-    expected = None
-    if name == "students.json":
-        import json
-        expected = json.loads(path.read_text())["students"]
-    if expected:
-        for key, meta in expected.items():
-            target = dest / meta["file"]
-            digest = hashlib.sha256()
-            with target.open("rb") as fh:
-                for chunk in iter(lambda: fh.read(1 << 22), b""):
-                    digest.update(chunk)
-            if digest.hexdigest() != meta["sha256"]:
-                sys.exit(f"sha256 mismatch for {target}")
-            print(f"verified {target.name}")
+def download(name):
+    return Path(hf_hub_download(repo, name, revision="69cb29c6949ef74507414ed03726fee3c6fd80b0", local_dir=dest))
+
+manifest = json.loads(download("students.json").read_text())
+for meta in manifest["students"].values():
+    target = download(meta["file"])
+    with target.open("rb") as fh:
+        digest = hashlib.file_digest(fh, "sha256")
+    if digest.hexdigest() != meta["sha256"]:
+        sys.exit(f"sha256 mismatch for {target}")
+    print(f"verified {target.name}")
+download("README.md")
 PY
 echo "Sprint3D ready: $repo + $students"

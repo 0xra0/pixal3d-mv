@@ -155,35 +155,10 @@ def texture(pipe, image, slat, resolution, seed):
 
 
 def prepare_mesh(mesh, resolution):
-    """Hole-fill + narrow-band remesh, as Sprint3D's release does before export.
+    from sprint3d_mesh import rebuild_surface
 
-    The raw decoder output has hundreds of thousands of boundary edges. The
-    release runs fill_holes(), builds a BVH, remeshes a narrow band of the
-    distance field, then simplifies to 1M faces. We use the stock cumesh
-    modules (the patched sprint3d_cumesh/cubvh are not installed here).
-    """
-    from sprint3d.mesh.bake import geometry_gpu_phase
-    from sprint3d.mesh.simplify import mesh_module as pick_mesh_module
-
-    mod = pick_mesh_module(False)  # stock cumesh; patched fast build is absent
-    timings = {}
-    ctx = geometry_gpu_phase(
-        mesh.vertices.float(),
-        mesh.faces.int(),
-        resolution,
-        1_000_000,
-        4096,
-        mesh_module=mod,
-        bvh_cls=mod.cuBVH,
-        remesh_divisor=1,
-        fast_simplify=False,
-        gpu_charts=True,
-        timings=timings,
-    )
-    new_vertices = ctx["new_vertices_cpu"]            # CPU float32 [N,3]
-    new_faces = ctx["chart_faces"].cpu().int()         # [M,3], gpu_charts path
-    print(f"Sprint3D mesh prep: {timings}", flush=True)
-    return new_vertices, new_faces
+    vertices, faces = rebuild_surface(mesh.vertices.float().cpu().numpy(), mesh.faces.int().cpu().numpy(), resolution)
+    return torch.from_numpy(vertices), torch.from_numpy(faces)
 
 
 def export_glb(vertices, faces, colors, path):
@@ -204,8 +179,20 @@ def sample_colors(mesh, vertices, resolution):
         return None
     from rocm_safe_bake import sparse_trilinear_cpu
 
-    attrs = sparse_trilinear_cpu(mesh.attrs, mesh.coords, [resolution] * 3, (vertices + 0.5) * resolution)
-    rgb = attrs[:, mesh.layout["base_color"]]
+    # The repaired surface can extend beyond the sparse texture band. A
+    # coverage channel distinguishes missing samples from real black paint.
+    from scipy.spatial import cKDTree
+
+    query = (vertices + 0.5) * resolution
+    colors = mesh.attrs[:, mesh.layout["base_color"]].float().cpu()
+    samples = torch.cat((colors, torch.ones_like(colors[:, :1])), dim=1)
+    attrs = sparse_trilinear_cpu(samples, mesh.coords, [resolution] * 3, query)
+    rgb = attrs[:, :3]
+    missing = attrs[:, 3] == 0
+    if missing.any():
+        tree = cKDTree(mesh.coords.cpu().numpy() + 0.5)
+        _, nearest = tree.query(query[missing].numpy())
+        rgb[missing] = colors[nearest]
     if not torch.isfinite(rgb).all():
         raise ValueError("Invalid Sprint3D vertex colors")
     return (rgb.clamp(0, 1) * 255).byte().numpy()
