@@ -84,3 +84,6 @@ dev/motion2mixamo/
 
 # FloodDiffusion2 source, UMT5 and motion checkpoint
 /dev/flooddiffusion2/
+
+# WTiVo Linux/ROCm builds and PixelArtistry reference workflows
+/dev/wtivo/

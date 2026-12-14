@@ -72,6 +72,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | [MeshAxiom + MIKU](#meshaxiom--miku) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom_miku.glb` |
 | [WorldSculpt scene reconstruction](#worldsculpt-scene-reconstruction) | `/mnt/ssd/ComfyUI/output/3D/<name>_worldsculpt.glb` |
+| [WTiVo watertight meshes](#wtivo-watertight-meshes) | `/mnt/ssd/ComfyUI/output/3D/<name>_watertight.glb` (geometry only) |
 | [FloodDiffusion2 text to motion](#flooddiffusion2-text-to-motion) | `/mnt/ssd/ComfyUI/output/FloodDiffusion2/<name>/run_*/` (BVH, MP4 and NPZ) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
@@ -510,6 +511,33 @@ The four conditioners are forced to Pixal3D's official parameterless DINO final 
 The exporter uses MeshLib's CPU OpenVDB offsets to rebuild a closed surface before simplifying to at most about one million triangles. A wider pass fills perforations in broad areas. A finer pass keeps more detail around narrow parts such as chain links. The front silhouette guides where the wide pass applies. Fine engraving can soften and very small openings can still close. Inspect the result before retopology.
 
 The color bake uses trilinear sampling inside the texture volume and the nearest occupied voxel for repaired vertices outside it. This avoids black specks without replacing real black paint. Run the topology regression with `$P -m unittest discover -s tests -p test_sprint3d_mesh.py`.
+
+### WTiVo watertight meshes
+
+[WTiVo](https://github.com/Mstafa-awad/WTiVo-WatertightVoxel-ComfyuiNode) reconstructs a closed surface from a triangle mesh. Run it **before texturing or rigging**. The new topology discards UVs, vertex colors, materials, skinning and animation. Narrow gaps may close, and shape defects can survive reconstruction. Existing generation commands are unchanged.
+
+The installer combines [Linux PR #7](https://github.com/Mstafa-awad/WTiVo-WatertightVoxel-ComfyuiNode/pull/7) with [BoomerCyb's AMD HIP solver](https://github.com/BoomerCyb/ComfyUI-WTiVo-WatertightVoxel-AMD). Use Linux x86-64, ROCm with hipcc, a GPU visible to ComfyUI's ROCm PyTorch, NumPy and Trimesh. Building needs Git, CMake 3.24+, Ninja, clang++, Python development headers, pybind11, CGAL, GMP, MPFR, OpenVDB, TBB, Blosc and Boost iostreams. No weights or running server are required.
+
+```bash
+./setup_wtivo.sh
+P=/mnt/ssd/conda-envs/ComfyUI/bin/python
+$P pa.py watertight lamp /mnt/ssd/ComfyUI/output/3D/lamp_worldsculpt.glb
+$P pa.py watertight chestplate output/3D/vampire_chestplate_meshaxiom.glb --components largest
+```
+
+`wtivo` is an alias. Omit the mesh path to select the newest raw GLB for the name. The CLI rebuilds each scene geometry separately, keeps node transforms and writes `ComfyUI/output/3D/<name>_watertight.glb` only after the edge, winding and volume checks pass. A rerun replaces the previous result. The input must be a different file.
+
+| `--preset` | Input and final resolution | Proxy points | Components |
+| --- | ---: | ---: | --- |
+| `default` | 512 | 1,000,000 | keep_all |
+| `pixel` (PixelArtistry 01 and 02) | 1536 | 12,000,000 | largest |
+| `pixel-2k` (PixelArtistry 01b) | 2048 | 25,000,000 | largest |
+
+Override settings with `--resolution`, `--proxy-points`, `--threads` (default 16) or `--components keep_all|auto|largest`. The largest setting drops detached pieces in each geometry. The PixelArtistry presets can need substantial RAM and VRAM. Start at 512 on a 16 GB card. On the RX 6800 the two-object WorldSculpt lamp went from 27 boundary edges and 148 edges shared by more than two faces to zero of each at 512. It grew to 6,020,356 triangles. Use a separate retopology or decimation pass for game assets.
+
+**ComfyUI** — Restart after setup to load `WTiVo - Mesh Watertight` under `3d/mesh/WTiVo`. The [API workflow](workflows/watertight.json) reads `ComfyUI/input/3d/pa_watertight_in.glb` and writes numbered GLBs under `output/3D/`. Its Get 3D Components node merges the scene into one mesh. Use the CLI to retain separate objects. The local patch accepts multiple closed shells in keep-all and auto modes and stops the node on a failed audit.
+
+The installer pins the original [PixelArtistry workflows](https://github.com/pixelartistry/PixelArtistry-Watertight-Meshes) under `dev/wtivo/pixel/workflows/` for reference. Their additional trimmer, baking and export nodes require separate installation. Set `PA_WTIVO_ROOT`, `COMFY_DIR`, `COMFY_PYTHON` and `ROCM_HOME` to override local paths. Keep the WTiVo directory in place because ComfyUI links to it.
 
 ### CurioMesh quad retopology
 

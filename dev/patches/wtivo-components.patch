@@ -1,0 +1,20 @@
+diff --git a/wtivo.py b/wtivo.py
+--- a/wtivo.py
++++ b/wtivo.py
+@@ -672 +672 @@
+-def trimesh_closed_audit(vertices: np.ndarray, faces: np.ndarray, tag: str):
++def trimesh_closed_audit(vertices: np.ndarray, faces: np.ndarray, tag: str, component_mode: str):
+@@ -693 +693,2 @@
+-        ok = closed and bodies == 1
++        # Disconnected closed shells are expected unless the user requests just one.
++        ok = closed and m.is_winding_consistent and (component_mode != "largest" or bodies == 1)
+@@ -1138 +1139 @@
+-    trimesh_ok = trimesh_closed_audit(final_v, final_f, "WTiVo-Audit-Trimesh")
++    trimesh_ok = trimesh_closed_audit(final_v, final_f, "WTiVo-Audit-Trimesh", a.faithc_component_mode)
+diff --git a/comfy_node.py b/comfy_node.py
+--- a/comfy_node.py
++++ b/comfy_node.py
+@@ -215,0 +216,3 @@
++        if not _watertight or _bad_edges:
++            raise RuntimeError(f"WTiVo failed the watertight audit ({_bad_edges} bad edge groups)")
++

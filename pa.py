@@ -41,6 +41,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         One image -> output/3D/<name>_meshaxiom.glb
                                                         [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
                                                         (standalone, run setup_meshaxiom.sh once first)
+  pa.py watertight <name> [mesh.glb] [--preset default|pixel|pixel-2k] [--resolution N]
+                                                        WTiVo geometry only -> output/3D/<name>_watertight.glb
+                                                        (standalone ROCm, run setup_wtivo.sh once first)
   pa.py prep  <name> [mesh.glb] [faces]                 Blender headless: game-ready pass -> output/3D/<name>_lp.glb
                                                         (default: newest raw mesh, 40000 triangles, full repair)
                                                         flags: --repair off|light|full  --angle DEG  --unwrap keep|smart
@@ -665,7 +668,7 @@ def run_asset_process(args, log, timeout):
 def newest_mesh(name):
     """Newest raw GLB for <name> (skips the processed _lp, _game and _hi3d outputs)."""
     glbs = sorted((g for g in glob.glob(os.path.join(COMFY, "output", "3D", f"{name}_*.glb"))
-                   if not g.endswith(("_lp.glb", "_game.glb", "_repaired.glb", "_hi3d.glb")) and
+                   if not g.endswith(("_lp.glb", "_game.glb", "_repaired.glb", "_hi3d.glb", "_watertight.glb")) and
                    not os.path.exists(os.path.splitext(g)[0] + ".report.json")), key=os.path.getmtime)
     if not glbs:
         sys.exit(f"no ComfyUI/output/3D/{name}_*.glb - run mesh first or pass the GLB path")
@@ -2077,7 +2080,7 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
-                             "flooddiffusion2", "retarget",
+                             "flooddiffusion2", "retarget", "watertight", "wtivo",
                              "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
@@ -2085,7 +2088,8 @@ if __name__ == "__main__":
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    if not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
+    help_requested = cmd in ("watertight", "wtivo") and name in ("-h", "--help")
+    if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
         front(name, a[2], next((x for x in a[3:] if x.isdigit()), None))
@@ -2101,6 +2105,9 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd in ("watertight", "wtivo"):
+        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, "watertight.py"), *a[1:]],
+                                 env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "retarget":
         from pathlib import Path
         from retarget import retarget
