@@ -76,6 +76,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
 | [SUPRA-Tex texture completion](#supra-tex-texture-completion) | `/mnt/ssd/ComfyUI/output/3D/<name>_supratex.glb` |
+| [LATO.2 mesh regeneration](#lato2-topology-aware-mesh-regeneration) | `/mnt/ssd/ComfyUI/output/3D/<name>_lato2.glb` + conditioning render |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -500,6 +501,25 @@ $P pa.py supratex lamp output/3D/sprint3d_lantern_fixed_sprint3d.glb /mnt/ssd/Co
 ```
 
 `--texture-size` picks the atlas (1024/2048/4096, default 2048), `--pbr-dir` overrides the maps directory, and `--seed` sets the completion seed. The runner converts Sprint3D GLBs from glTF into SUPRA-Tex's canonical Pixal3D frame (`(x,y,z) → (x,-z,y)`), fits the mesh's projected bounding box to the cutout's alpha, and rejects inputs whose silhouette IoU stays below 0.5 — mismatched mesh/image pairs fail early instead of producing textured garbage. This bbox fit is lighter than the ComfyUI node's GPU-rasterized alignment but reaches IoU ≈ 0.97 on the Sprint3D lantern (upstream agrees: 0.963); meshes facing away from the camera still need `alignment fit` in the node. The runner prepends the vendored `runtime/utils3d` from ComfyUI-SupraTex to `sys.path`, because the rig's older site-packages `utils3d` lacks `intrinsics_from_fov_xy` and would crash the flow camera setup. The rig's HIP nvdiffrast build rasterizes an empty buffer, which silently bakes an all-black atlas; the runner detects that at startup and falls back to CPU UV rasterization (`supra_hip_raster.py`) so the healthy material volume is baked correctly. Failed runs delete their staging directory so a retry needs no manual cleanup; successful runs keep it for debugging. Completion is heavy: upstream validates 24 GB cards with CPU offload; this rig has 46 GB RAM and 16 GB VRAM, so expect several minutes per texture (verified at 1024 and 2048 on the RX 6800: ~3-4 minutes each).
+
+### LATO.2 topology-aware mesh regeneration
+
+[LATO.2](https://github.com/LoHhhha/LATO.2) (Huawei / Meshy AI, 2026) factorizes mesh generation: V-Flow samples a controllable number of vertices around a shared voxel scaffold, then T-Flow predicts connectivity from those vertices. `pa.py lato2` regenerates an existing mesh on gfx1030, preserving the input's general shape while rebuilding topology; it does not transfer the input's texture.
+
+```bash
+./setup_lato2.sh                                             # once: pinned source, HIP spconv, ~3.6 GB weights, 1.1 GB DINOv2
+$P pa.py lato2 lamp output/3D/sprint3d_lantern_fixed_sprint3d.glb --vert-num 2000
+```
+
+Options: `--vert-num` (default 2000, clamped to 200–5000 upstream), `--seed`, `--vflow-steps` (24) and `--tflow-steps` (50). Outputs `output/3D/<name>_lato2.glb` plus `<name>_lato2.png`, the white-model conditioning view V-Flow saw. The generated mesh is untextured and in glTF Y-up coordinates.
+
+Pass an RGBA cutout or plain image instead of a mesh to run upstream's image2mesh path: TRELLIS sparse-structure flow builds a 64³ scaffold, then the same V-Flow/T-Flow pair generates the mesh. It needs no ComfyUI server; BiRefNet mattes the image automatically.
+
+```bash
+$P pa.py lato2 lamp /mnt/ssd/ComfyUI/input/lantern_cutout.png --vert-num 2000
+```
+
+Upstream targets CUDA 12.4 with spconv; this rig has no ROCm spconv wheel, so setup installs a pinned [HIP port](https://github.com/ZJLi2013/spconv_rocm) into the ComfyUI env and `lato2_compat.py` supplies the torch/ROCm include paths its JIT compiler needs, plus a small `scatter_mean` shim for the CUDA-only `torch_scatter` package. Setup also caches DINOv2 (`dinov2_vitl14_reg`), TRELLIS image-large sparse-structure weights and BiRefNet under `dev/lato2/ckpt`, so inference runs offline. Set `PA_LATO2_ROOT` to relocate source/weights. Verified on gfx1030: the bundled spaceman at 2000 target vertices completes in ~95 s including the first HIP JIT compile (~3.3k-vertex / 6.4k-face GLB); image2mesh on a bundled example takes ~4m20s (~4.5k vertices / 7.6k faces). Expect some holes, as upstream notes.
 
 ### MIKU PBR generation (local, ROCm)
 

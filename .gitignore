@@ -73,5 +73,9 @@ dev/pbrgen/
 # SUPRA-Tex source checkout and completion weights
 dev/supra/
 
+# LATO.2 source, HIP spconv dependency, checkpoints and cached DINOv2
+dev/lato2/
+
 # WorldSculpt checkout, scene inputs and model checkpoints
 /dev/worldsculpt/
+

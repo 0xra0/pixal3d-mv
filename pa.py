@@ -26,6 +26,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py supratex <name> <mesh.glb> <rgba.png> [--pbr-dir DIR] [--texture-size N] [--seed N]
                                                         Mesh + cutout -> PBR-textured output/3D/<name>_supratex.glb
                                                         (2.1B completion only, no Qwen; run setup_supratex.sh once first)
+  pa.py lato2 <name> <mesh.glb|image.png> [--vert-num N] [--seed N] [--vflow-steps N] [--tflow-steps N]
+                                                        Mesh or image -> topology-aware output/3D/<name>_lato2.glb
+                                                        (V-Flow + T-Flow on gfx1030; run setup_lato2.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> output/3D/<name>_meshaxiom.glb
                                                         [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
@@ -789,6 +792,37 @@ def supratex(name, glb, image, pbr_dir=None, texture_size=2048, seed=42):
     result = subprocess.run(args, env=env)
     if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
         sys.exit("SUPRA-Tex failed - see the log above")
+    print("  GLB:", out)
+    return out
+
+
+def lato2(name, mesh, vert_num=2000, seed=42, vflow_steps=24, tflow_steps=50):
+    """Run LATO.2 V-Flow + T-Flow mesh generation on the rig's ROCm GPU."""
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    root = os.environ.get("PA_LATO2_ROOT", os.path.join(HERE, "dev", "lato2"))
+    if not os.path.isfile(os.path.join(root, "scripts", "e2e_inference.py")) or not os.path.isfile(
+            os.path.join(root, "ckpt", "vflow.pt")):
+        sys.exit("missing LATO.2 source or checkpoints - run setup_lato2.sh first")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_lato2.glb")
+    if os.path.exists(out):
+        sys.exit(f"refusing to overwrite: {out}")
+
+    paths = [HERE, root, os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)),
+               ROCM_HOME="/opt/rocm", PYTORCH_ROCM_ARCH="gfx1030",
+               EGL_PLATFORM="surfaceless", HF_HUB_OFFLINE="1",
+               SSL_CERT_FILE=os.environ.get("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt"))
+    env.setdefault("OMP_NUM_THREADS", "6")
+    print(f"  LATO.2: {os.path.basename(mesh)} -> {vert_num} verts", flush=True)
+    args = [PY, "-u", os.path.join(HERE, "lato2_runner.py"), os.path.abspath(mesh), out,
+            "--vert-num", str(vert_num), "--seed", str(seed),
+            "--vflow-steps", str(vflow_steps), "--tflow-steps", str(tflow_steps)]
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("LATO.2 failed - see the log above")
     print("  GLB:", out)
     return out
 
@@ -2004,7 +2038,7 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
-                             "curiomesh", "pbrgen", "supratex", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "curiomesh", "pbrgen", "supratex", "lato2", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -2074,6 +2108,14 @@ if __name__ == "__main__":
         parser.add_argument("--texture-size", type=int, choices=(1024, 2048, 4096), help="atlas size (default 2048)")
         parser.add_argument("--seed", type=int, help="completion seed (default 42)")
         supratex(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "lato2":
+        parser = argparse.ArgumentParser(prog="pa.py lato2 <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("mesh", help="input mesh (.glb/.obj/.ply) or image (.png/.jpg/.webp)")
+        parser.add_argument("--vert-num", type=int, help="target vertex count (default 2000)")
+        parser.add_argument("--seed", type=int, help="sampling seed (default 42)")
+        parser.add_argument("--vflow-steps", type=int, help="V-Flow Euler steps (default 24)")
+        parser.add_argument("--tflow-steps", type=int, help="T-Flow Euler steps (default 50)")
+        lato2(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")
