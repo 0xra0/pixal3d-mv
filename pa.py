@@ -23,6 +23,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         [--roughness-base F] [--metalness-strength F] [--ao-strength F]
                                                         One image -> 6 AI-free PBR maps -> output/PBRGen/<name>/
                                                         (no weights/server; run setup_pbrgen.sh once first)
+  pa.py supratex <name> <mesh.glb> <rgba.png> [--pbr-dir DIR] [--texture-size N] [--seed N]
+                                                        Mesh + cutout -> PBR-textured output/3D/<name>_supratex.glb
+                                                        (2.1B completion only, no Qwen; run setup_supratex.sh once first)
   pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
                                                         One image -> output/3D/<name>_meshaxiom.glb
                                                         [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
@@ -746,6 +749,47 @@ def pbrgen(name, image, delight=0.0, depth_contrast=1.0, depth_smooth=1, invert_
     if result.returncode or not os.path.isfile(os.path.join(out, "pbrgen.json")):
         sys.exit("PBRGen failed - see the log above")
     print("  maps:", ", ".join(os.listdir(out)))
+    return out
+
+
+def supratex(name, glb, image, pbr_dir=None, texture_size=2048, seed=42):
+    """Run SUPRA-Tex texture completion on an existing mesh (no Qwen stage), standalone."""
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    root = os.environ.get("PA_SUPRATEX_ROOT", os.path.join(HERE, "dev", "supra"))
+    src = os.path.join(root, "comfy")
+    weights = os.path.join(root, "weights")
+    if not os.path.isfile(os.path.join(src, "supratex_nodes.py")) or not os.path.isfile(
+            os.path.join(weights, "completion", "config.json")):
+        sys.exit("missing SUPRA-Tex source or weights - run setup_supratex.sh first")
+    pbr_dir = pbr_dir or os.path.join(COMFY, "output", "PBRGen", name)
+    for map_name in ("base_color.png", "roughness.png", "metalness.png"):
+        if not os.path.isfile(os.path.join(pbr_dir, map_name)):
+            sys.exit(f"missing PBR map {pbr_dir}/{map_name} - run `pa.py pbrgen {name} {image}` first")
+    vae_root = os.path.join(COMFY, "models", "microsoft", "TRELLIS.2-4B", "ckpts")
+    if not os.path.isfile(os.path.join(vae_root, "shape_enc_next_dc_f16c32_fp16.safetensors")):
+        sys.exit(f"missing TRELLIS.2 VAEs at {vae_root}")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_supratex.glb")
+    if os.path.exists(out):
+        sys.exit(f"refusing to overwrite: {out}")
+
+    paths = [src, os.path.join(COMFY, ".runtime-deps"), COMFY,
+             os.path.join(COMFY, "custom_nodes"), os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)), COMFY_DIR=COMFY,
+               HF_HUB_OFFLINE="1", MIOPEN_FIND_MODE="3", ATTN_BACKEND="sdpa", SPARSE_ATTN_BACKEND="sdpa",
+               SUPRATEX_LOW_VRAM="1", PYTORCH_ALLOC_CONF="expandable_segments:False")
+    env.setdefault("OMP_NUM_THREADS", "6")
+    print(f"  SUPRA-Tex: {os.path.basename(glb)} + {os.path.basename(image)} -> {texture_size}px", flush=True)
+    args = [PY, "-u", os.path.join(HERE, "supra_runner.py"), os.path.abspath(glb), os.path.abspath(image),
+            os.path.abspath(pbr_dir), out, str(texture_size), str(seed), vae_root, weights]
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("SUPRA-Tex failed - see the log above")
+    print("  GLB:", out)
     return out
 
 
@@ -1960,7 +2004,7 @@ if __name__ == "__main__":
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
-                             "curiomesh", "pbrgen", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "curiomesh", "pbrgen", "supratex", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
@@ -2022,6 +2066,14 @@ if __name__ == "__main__":
         d = vars(ns)
         d["invert_roughness"] = not d.pop("no_invert_roughness", False)
         pbrgen(name, **d)
+    elif cmd == "supratex":
+        parser = argparse.ArgumentParser(prog="pa.py supratex <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("glb", help="mesh aligned with the image (Pixal3D/Sprint3D output)")
+        parser.add_argument("image", help="reference cutout with a transparent background")
+        parser.add_argument("--pbr-dir", help="PBR maps dir (default: output/PBRGen/<name>)")
+        parser.add_argument("--texture-size", type=int, choices=(1024, 2048, 4096), help="atlas size (default 2048)")
+        parser.add_argument("--seed", type=int, help="completion seed (default 42)")
+        supratex(name, **vars(parser.parse_args(a[2:])))
     elif cmd == "meshaxiom":
         parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image")

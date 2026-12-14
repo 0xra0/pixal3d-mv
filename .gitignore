@@ -70,5 +70,8 @@ dev/curiomesh/
 # PBR Material Generator source checkout
 dev/pbrgen/
 
+# SUPRA-Tex source checkout and completion weights
+dev/supra/
+
 # WorldSculpt checkout, scene inputs and model checkpoints
 /dev/worldsculpt/

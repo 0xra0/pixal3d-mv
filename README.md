@@ -75,6 +75,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
+| [SUPRA-Tex texture completion](#supra-tex-texture-completion) | `/mnt/ssd/ComfyUI/output/3D/<name>_supratex.glb` |
 | Processed mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_lp.glb`, report and optional texture sidecars |
 
 ## Check before you go on
@@ -485,6 +486,20 @@ $P pa.py pbrgen lamp /mnt/ssd/ComfyUI/input/lantern_cutout.png --metalness-stren
 ```
 
 Outputs `output/PBRGen/<name>/`: `base_color.png`, `depth.png`, `normal.png`, `roughness.png`, `metalness.png`, `ao.png` and `pbrgen.json` (source, options, per-map min/max/std). RGBA input is composited over white so transparent pixels don't become black depth/metalness. All map parameters from the node are exposed as flags: `--delight`, `--depth-contrast`, `--depth-smooth`, `--invert-depth`, `--normal-strength`, `--normal-blur`, `--detail-mix`, `--invert-normal-y`, `--roughness-base`, `--roughness-contrast`, `--no-invert-roughness`, `--metalness-threshold`, `--metalness-strength`, `--ao-strength`, `--ao-radius`. Defaults mirror the node; note `metalness_strength` defaults to 0, so pass a positive value or the metalness map will be black. These maps are deterministic heuristics for inspection and material layering, not AI-inferred ground truth — for photoreal baked textures use `pa.py miku` or `pa.py texture`.
+
+### SUPRA-Tex texture completion
+
+[SUPRA-Tex](https://github.com/Supra-3D/SUPRA-Tex) (Huawei, 2026) completes PBR materials for a mesh that already lines up with a reference image, using a 2.1B Interleaved Flow Transformer. The ComfyUI wrapper is [thatname/ComfyUI-SupraTex](https://github.com/thatname/ComfyUI-SupraTex), whose vendored `supratex/` carries the Python 3.12 / PyTorch 2.11 fixes matching this rig. `pa.py supratex` runs its completion stage standalone on gfx1030 with SDPA attention.
+
+The upstream image-to-3D pipeline also needs Qwen-Image-2.1 (~33 GB in diffusers layout) to predict material maps; that is not installed here. Instead, feed the completion stage AI-free maps from `pa.py pbrgen` (lower material quality, but complete PBR output). All other models — DINOv3, Pixal3D flows, MoGe, TRELLIS.2 VAEs — are already local. Setup pins the source and downloads only the ~16 GB completion weights:
+
+```bash
+./setup_supratex.sh                                         # once: pinned source + completion weights
+$P pa.py pbrgen lamp /mnt/ssd/ComfyUI/input/lantern_cutout.png --metalness-strength 0.5
+$P pa.py supratex lamp output/3D/sprint3d_lantern_fixed_sprint3d.glb /mnt/ssd/ComfyUI/input/lantern_cutout.png
+```
+
+`--texture-size` picks the atlas (1024/2048/4096, default 2048), `--pbr-dir` overrides the maps directory, and `--seed` sets the completion seed. The runner converts Sprint3D GLBs from glTF into SUPRA-Tex's canonical Pixal3D frame (`(x,y,z) → (x,-z,y)`), fits the mesh's projected bounding box to the cutout's alpha, and rejects inputs whose silhouette IoU stays below 0.5 — mismatched mesh/image pairs fail early instead of producing textured garbage. This bbox fit is lighter than the ComfyUI node's GPU-rasterized alignment but reaches IoU ≈ 0.97 on the Sprint3D lantern (upstream agrees: 0.963); meshes facing away from the camera still need `alignment fit` in the node. The runner prepends the vendored `runtime/utils3d` from ComfyUI-SupraTex to `sys.path`, because the rig's older site-packages `utils3d` lacks `intrinsics_from_fov_xy` and would crash the flow camera setup. The rig's HIP nvdiffrast build rasterizes an empty buffer, which silently bakes an all-black atlas; the runner detects that at startup and falls back to CPU UV rasterization (`supra_hip_raster.py`) so the healthy material volume is baked correctly. Failed runs delete their staging directory so a retry needs no manual cleanup; successful runs keep it for debugging. Completion is heavy: upstream validates 24 GB cards with CPU offload; this rig has 46 GB RAM and 16 GB VRAM, so expect several minutes per texture (verified at 1024 and 2048 on the RX 6800: ~3-4 minutes each).
 
 ### MIKU PBR generation (local, ROCm)
 
