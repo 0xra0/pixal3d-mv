@@ -69,3 +69,6 @@ dev/curiomesh/
 
 # PBR Material Generator source checkout
 dev/pbrgen/
+
+# WorldSculpt checkout, scene inputs and model checkpoints
+/dev/worldsculpt/

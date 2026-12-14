@@ -1,0 +1,82 @@
+diff --git a/pixal3d/pipelines/pixal3d_image_to_3d.py b/pixal3d/pipelines/pixal3d_image_to_3d.py
+index 7129482..89af2d9 100755
+--- a/pixal3d/pipelines/pixal3d_image_to_3d.py
++++ b/pixal3d/pipelines/pixal3d_image_to_3d.py
+@@ -123 +123,2 @@ class Pixal3DImageTo3DPipeline(Pipeline):
+-        pipeline.rembg_model = getattr(rembg, args['rembg_model']['name'])(**args['rembg_model']['args'])
++        if 'tex_slat_decoder' in pipeline.models:
++            pipeline.rembg_model = getattr(rembg, args['rembg_model']['name'])(**args['rembg_model']['args'])
+diff --git a/compose_scene.py b/compose_scene.py
+index 92ac7ab..e8b3331 100755
+--- a/compose_scene.py
++++ b/compose_scene.py
+@@ -266,4 +266,6 @@ def main():
+                 R_g_inv = np.eye(4); R_g_inv[:3, :3] = [[1, 0, 0], [0, 0, -1], [0, 1, 0]]
+                 glb.apply_transform(T @ R_g_inv)   # canonical(to_glb frame) -> metric world
++            # Scene inputs are Blender Z-up. glTF stores Y-up, with -Z forward.
++            glb.apply_transform(trimesh.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
+             # collect geometry (bake any residual node transform), add to scene
+             if isinstance(glb, trimesh.Scene):
+diff --git a/prepare_crops_scene.py b/prepare_crops_scene.py
+index 6fd42cd..609278e 100755
+--- a/prepare_crops_scene.py
++++ b/prepare_crops_scene.py
+@@ -291,4 +291,5 @@ def main():
+                         "the object is rotated so the anchor is the front view). Cube size is then "
+                         "the tight extent of the world AABB measured along the box axes.")
++    p.add_argument('--instances', help='Comma-separated objNN names to crop')
+     args = p.parse_args()
+
+@@ -311,4 +312,7 @@ def main():
+     gt_frames = T_meta['frames']
+     instances = T_meta['instances']
++    if args.instances:
++        wanted = set(args.instances.split(','))
++        instances = [i for i in instances if 'obj%02d' % int(i['pass_index']) in wanted]
+     n_frames = len(gt_frames)
+
+diff --git a/reconstruct_batch.py b/reconstruct_batch.py
+index 31412fa..4552499 100755
+--- a/reconstruct_batch.py
++++ b/reconstruct_batch.py
+@@ -26,4 +26,7 @@ from pathlib import Path
+
+ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++# These are full precision base checkpoints. Do not probe the unrelated
++# GPTQ installation (PEFT raises if it is installed without optimum).
++sys.modules['gptqmodel'] = None
+ import reconstruct_object as S4
+
+diff --git a/reconstruct_object.py b/reconstruct_object.py
+index fd93bd1..0dfa03e 100644
+--- a/reconstruct_object.py
++++ b/reconstruct_object.py
+@@ -124,5 +124,6 @@ def _swap_in_mv_denoiser(pipeline, model_key, config, base, ckpt_dir, step, ema,
+     pipeline.models[model_key] = mv.build_mv_denoiser(
+         cfg['models']['denoiser'], t['lora_config'], base,
+-        mv.ckpt_path(ckpt_dir, 'denoiser', s, ema, ema_rate), dtype='bfloat16')
++        mv.ckpt_path(ckpt_dir, 'denoiser', s, ema, ema_rate), dtype='bfloat16',
++        device='cpu' if pipeline.low_vram else 'cuda')
+     agg = None
+     agg_cfg = t.get('mv_aggregator')
+@@ -148,5 +149,19 @@ def build_models(args):
+     instances (see reconstruct_batch.py)."""
+     from inference import init_pipeline, MODEL_PATH
+-    pipeline = init_pipeline(MODEL_PATH, low_vram=args.low_vram)
++    if args.low_vram and args.no_tex:
++        # WorldSculpt replaces both denoisers below and skips the LR and texture stages.
++        from inference import Pixal3DImageTo3DPipeline, IMAGE_COND_CONFIGS, build_image_cond_model
++        class GeometryPipeline(Pixal3DImageTo3DPipeline):
++            model_names_to_load = ['sparse_structure_decoder', 'shape_slat_decoder']
++
++        pipeline = GeometryPipeline.from_pretrained(MODEL_PATH)
++        pipeline._device = torch.device('cuda')
++        pipeline.low_vram = True
++        for stage in ('ss', 'shape_1024'):
++            cfg = dict(IMAGE_COND_CONFIGS[stage])
++            cfg['model_name'] = os.environ.get('PA_WORLD_DINO', cfg['model_name'])
++            setattr(pipeline, 'image_cond_model_' + stage, build_image_cond_model(cfg))
++    else:
++        pipeline = init_pipeline(MODEL_PATH, low_vram=args.low_vram)
+     aggregators = {
+         'ss':    _swap_in_mv_denoiser(pipeline, 'sparse_structure_flow_model',

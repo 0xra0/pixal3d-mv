@@ -46,7 +46,7 @@ def _wide_regions(vertices, surface):
     return mask[project(surface)].astype(bool)
 
 
-def rebuild_surface(vertices, faces, resolution):
+def rebuild_surface(vertices, faces, resolution, budget=1_000_000):
     """Close broad perforations and fine cracks separately, before color baking."""
     pitch = 1 / (resolution * 7 / 8)
     mesh = mn.meshFromFacesVerts(faces, vertices)
@@ -61,7 +61,6 @@ def rebuild_surface(vertices, faces, resolution):
             mesh.addMesh(mn.meshFromFacesVerts(triangles[wide[triangles].all(axis=1)], points))
         surface = _wrap(mesh, pitch, 1.5, .65)
 
-    budget = 1_000_000
     count = surface.topology.numValidFaces()
     if count > budget:
         settings = mr.DecimateSettings()

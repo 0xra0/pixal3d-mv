@@ -71,6 +71,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | Raw mesh | `/mnt/ssd/ComfyUI/output/3D/<name>_*.glb` (original generated mesh) |
 | [MeshAxiom single-image mesh](#meshaxiom-base-single-image-geometry) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom.glb` |
 | [MeshAxiom + MIKU](#meshaxiom--miku) | `/mnt/ssd/ComfyUI/output/3D/<name>_meshaxiom_miku.glb` |
+| [WorldSculpt scene reconstruction](#worldsculpt-scene-reconstruction) | `/mnt/ssd/ComfyUI/output/3D/<name>_worldsculpt.glb` |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
 | [PBRGenerator AI-free maps](#pbrmaterial-generator-ai-free-pbr-maps) | `/mnt/ssd/ComfyUI/output/PBRGen/<name>/{base_color,depth,normal,roughness,metalness,ao}.png`, `pbrgen.json` |
@@ -416,6 +417,30 @@ $P pa.py meshaxiom cuirass front.png --miku \
 - `--seed`, `--face-budget` and `--background` control geometry generation. Omit these when using `--reuse-mesh`.
 - `--miku-seed` defaults to 0. The full bake uses 10 albedo steps, 20 PBR steps, `--pbr-mode pack` and a 1024px atlas. Four steps per pass are useful for a quick check.
 - The finished GLB goes to `ComfyUI/output/3D/<name>_meshaxiom_miku.glb`. Each run keeps the aligned input, OBJ, GLB, separate PNG maps and camera previews under `output/Miku/<name>/meshaxiom_*/`. The embedded texture uses green for roughness and blue for metallic.
+
+### WorldSculpt scene reconstruction
+
+[AlayaLab/WorldSculpt](https://github.com/AlayaLab/WorldSculpt) reconstructs separate objects from calibrated views and places them together in one geometry-only GLB. It runs without a ComfyUI server. It needs a prepared scene with camera poses, object masks and 3D boxes. A single photo lacks those inputs.
+
+Start with the [Marble demo](https://huggingface.co/datasets/AlayaLab/WorldSculpt_data) and inspect the crops before downloading weights.
+
+```bash
+./setup_worldsculpt.sh --demo --prepare-only
+scene=dev/worldsculpt/input/Marble/marble_serene_living_room_countryside_view
+$P pa.py worldsculpt lounge "$scene" --prepare-only
+```
+
+For reconstruction, use the existing Pixal3D Python environment with PyTorch, CuMesh, O-Voxel, FlexGEMM, NATTEN, PEFT and [FlashAttention for gfx1030](dev/FLASH_ATTENTION_GFX1030.md). Setup fetches the [WorldSculpt weights](https://huggingface.co/AlayaLab/WorldSculpt) and the geometry subset of TencentARC/Pixal3D (about 12 GB combined). The first run also needs DINOv3 and NAF. The command uses the local ComfyUI DINOv3 model when available. Set `PA_WORLD_DINO` to override its location.
+
+```bash
+./setup_worldsculpt.sh
+$P pa.py worldsculpt lamp "$scene" --instances obj12,obj13 --max-views 2 --face-budget 50000
+```
+
+- Add `--repair` to close gaps with the MeshLib surface reconstruction used by Sprint3D. It processes each object independently and keeps the original `_scene/scene.glb`. Fine details or intentional narrow openings can change. To repair a saved geometry-only scene without repeating inference, run `$P worldsculpt_repair.py scene.glb scene_repaired.glb 50000`.
+- Omit `--instances` to process all visible objects with valid boxes. The default is up to 20 views per object, seed 42 and a target of one million triangles per object. The command uses the official sampler, step 15000 adapters, FlashAttention and low-VRAM loading.
+- Each run creates a new directory in `ComfyUI/output/WorldSculpt/<name>/`. Inspect `_crops/objNN/` for camera-aligned images and `_recon/objNN/mesh.pt` for reconstructed meshes. The final GLB goes to `ComfyUI/output/3D/<name>_worldsculpt.glb`. Both GLBs convert the input Blender Z-up coordinates to glTF Y-up.
+- For your own scene, supply a directory with `transforms.json` containing `w`, `h`, `fl_x`, `fl_y`, `cx`, `cy`, `frames` (RGB `file_path` and Blender camera-to-world `transform_matrix`) and `instances` (integer `pass_index` and `aabb_world` min/max corners). For instance 12 and the first frame use a white-on-black mask at `masks/obj12/0000.png`. Frame numbers follow the zero-based order in `frames`.
 
 ### Sprint3D single-image mesh
 

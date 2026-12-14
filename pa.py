@@ -10,6 +10,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
+  pa.py worldsculpt <name> <scene_dir> [--instances obj01,obj02] [--prepare-only] [--max-views N]
+                                                        Calibrated scene + masks + boxes -> output/3D/<name>_worldsculpt.glb
+                                                        (standalone geometry, run setup_worldsculpt.sh once first)
   pa.py sprint3d <name> <rgba.png> [--resolution 1024|1536] [--seed N] [--geometry-only]
                                                         One cutout -> vertex-colored output/3D/<name>_sprint3d.glb
                                                         (standalone, run setup_sprint3d.sh once first)
@@ -1956,7 +1959,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d",
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
                              "curiomesh", "pbrgen", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
@@ -1979,6 +1982,9 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd == "worldsculpt":
+        from worldsculpt import run_worldsculpt
+        run_worldsculpt(name, a[2:], python=PY, comfy=COMFY)
     elif cmd == "sprint3d":
         parser = argparse.ArgumentParser(prog="pa.py sprint3d <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
         parser.add_argument("image", help="single image with a transparent background")
