@@ -90,3 +90,6 @@ dev/motion2mixamo/
 
 # AutoRemesher source and Qt build
 /dev/autoremesher/
+
+# AniGen pinned source, inference venv and downloaded checkpoints
+/dev/anigen/

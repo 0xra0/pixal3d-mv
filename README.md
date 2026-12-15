@@ -75,6 +75,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [WTiVo watertight meshes](#wtivo-watertight-meshes) | `/mnt/ssd/ComfyUI/output/3D/<name>_watertight.glb` (geometry only) |
 | [FloodDiffusion2 text to motion](#flooddiffusion2-text-to-motion) | `/mnt/ssd/ComfyUI/output/FloodDiffusion2/<name>/run_*/` (BVH, MP4 and NPZ) |
 | [HY-Motion 1.0 text to motion](#hy-motion-10-text-to-motion) | `output/HYMotion/<name>/` (NPZ, FBX, optional animated GLB and report) |
+| [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
@@ -365,6 +366,26 @@ $P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existi
 ```
 
 Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
+
+### AniGen image to rigged mesh
+
+[VAST-AI AniGen](https://github.com/VAST-AI-Research/AniGen) predicts geometry, a skeleton and skin weights from one image. Use a transparent PNG with the limbs visible. For opaque images, the background remover downloads BiRefNet on first use.
+
+```bash
+./setup_anigen.sh
+$P pa.py anigen owl dev/anigen/AniGen/assets/cond_images/owl.png
+$P pa.py anigen robot ~/refs/robot.png --seed 7
+```
+
+Open `ComfyUI/output/Anigen/<name>/mesh.glb` in Blender and select the armature in Pose Mode. The rig starts in its rest pose with no animation clip. `skeleton.glb` is a separate visual preview. The folder also includes `processed_image.png` and `run.json`. Choose a new name for each run.
+
+The default models ran on a 16 GB RX 6800. Check the result before animating. Rotate each limb in Pose Mode and inspect the mesh from the side. On the example owl, most vertices followed one shoulder. A different seed left gaps above the feet. Try another seed for disconnected geometry, or repaint the weights if the skeleton fits but a limb moves the wrong vertices.
+
+Setup pins AniGen at `c49db3d` and the [model files](https://huggingface.co/VAST-AI/AniGen) at `53af954`. The default inference files occupy about 9 GB. Set `PA_ANIGEN_ROOT` to move the checkout, checkpoints and virtual environment from `dev/anigen`. The environment inherits the PyTorch stack from `COMFY_PYTHON`.
+
+- On ROCm, use the project's ComfyUI environment with HIP-compatible `flash_attn` for sparse attention. Setup reuses the LATO.2 HIP spconv installation when available. The ROCm patch releases models between stages and uses SciPy for neighbor queries and Open3D for geometry processing and UV texture baking. It omits upstream's multiview visibility filtering.
+- On NVIDIA, setup uses upstream's CUDA installer. Upstream specifies at least 18 GB VRAM. Check [third-party licenses](https://github.com/VAST-AI-Research/AniGen/blob/main/THIRD_PARTY_LICENSES.md) for training extensions.
+- Default models are `ss_flow_solo` and `slat_flow_auto`. To control joint density, run `./setup_anigen.sh --all-flows` once, then add `--slat-flow ckpts/anigen/slat_flow_control --joints-density 2`. Density runs from 0 to 4. Inspect deformation after changing it. See `$P pa.py anigen --help` for guidance scales and skin-weight options.
 
 ### MeshAxiom-Base single-image geometry
 
