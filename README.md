@@ -74,8 +74,11 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [WorldSculpt scene reconstruction](#worldsculpt-scene-reconstruction) | `/mnt/ssd/ComfyUI/output/3D/<name>_worldsculpt.glb` |
 | [WTiVo watertight meshes](#wtivo-watertight-meshes) | `/mnt/ssd/ComfyUI/output/3D/<name>_watertight.glb` (geometry only) |
 | [FloodDiffusion2 text to motion](#flooddiffusion2-text-to-motion) | `/mnt/ssd/ComfyUI/output/FloodDiffusion2/<name>/run_*/` (BVH, MP4 and NPZ) |
+| [NVIDIA Kimodo motion generation](#nvidia-kimodo-motion-generation) | `ComfyUI/output/Kimodo/<name>/` (NPZ, optional BVH and rig animation) |
 | [HY-Motion 1.0 text to motion](#hy-motion-10-text-to-motion) | `output/HYMotion/<name>/` (NPZ, FBX, optional animated GLB and report) |
+| [Hunyuan3D-Part mesh decomposition](#hunyuan3d-part-mesh-decomposition) | `ComfyUI/output/Hunyuan3D-Part/<name>/` (P3-SAM segments and optional XPart reconstruction) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
+| [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
 | [Sprint3D single-image mesh](#sprint3d-single-image-mesh) | `/mnt/ssd/ComfyUI/output/3D/<name>_sprint3d.glb` |
 | [CurioMesh quad retopology](#curiomesh-quad-retopology) | `/mnt/ssd/ComfyUI/output/3D/<name>_curio.glb`, report |
@@ -367,6 +370,32 @@ $P pa.py skintokens hero hero_rig.glb --use-skeleton --bones=ue5   # keep existi
 
 Result: `output/SkinTokens/<name>.glb` — for glTF input only skeleton + skin are added; materials, textures, node hierarchy and animations are preserved. `--bones` chooses `articulated` (default), `mixamo`, `ue5` or `vroid` naming; `--style` selects the rig style (`articulation` default, `vroid`, `rignet`); `--use-skeleton` reuses an existing skeleton; `--postprocess` applies inverse-geodesic weight smoothing. Set `SKINTOKENS_QUANT=int8` before setup to fetch the smaller 0.70 GB INT8 ConvRot checkpoint. See `dev/SKINTOKENS_ROCM.md`.
 
+### Hunyuan3D-Part mesh decomposition
+
+[Tencent Hunyuan3D-Part](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part) takes one static GLB, OBJ, PLY or STL. P3-SAM automatically groups triangles into numbered parts without reference images or a part list. For named parts based on reference views, use the existing `pa.py parts` command.
+
+```bash
+./setup_hunyuanpart.sh
+$P pa.py hunyuanpart lantern_split output/3D/brasslantern_meshaxiom.glb
+$P pa.py hunyuanpart lantern_fast output/3D/brasslantern_meshaxiom.glb --points 24000 --prompts 64 --prompt-bs 2
+```
+
+Open `ComfyUI/output/Hunyuan3D-Part/lantern_split/segments.glb` in Blender to select individual objects. `segments_exploded.glb` moves them apart for inspection. Colors identify parts. The workflow discards source materials, UVs, skinning and animation. Splitting the surface can leave open boundaries. `face_labels.npy` follows the triangle order of the flattened input loaded by Trimesh. `run.json` maps labels to object names, bounds and face counts. Faces with negative labels stay in a separate `unassigned` object. Use a fresh output name for each run.
+
+**Optional XPart reconstruction** generates new geometry from the segmentation boxes. Install the larger checkpoints once, then use `--xpart` to create `xpart.glb` and `xpart_exploded.glb` alongside the original segmentation. Inspect the fit and topology before use. The model accepts up to 50 boxes. More parts increase memory use and decoding time.
+
+```bash
+./setup_hunyuanpart.sh --xpart
+$P pa.py hunyuanpart lamp_rebuilt ~/models/lamp.glb --xpart --steps 50 --resolution 256
+```
+
+On a 16 GB Radeon RX 6800, the three-piece lamp test used `--points 24000 --prompts 64 --prompt-bs 3 --xpart --steps 25`. The integration runs the conditioner, transformer and decoder in sequence to limit VRAM use. It also filters the sampled points against each box so a long triangle touching the box cannot supply points from outside it.
+
+- Default sampling uses 50,000 surface points, 128 prompts, batches of 4 and seed 42. Try `--prompt-bs 1` first if memory runs low. Use `--no-postprocess` to skip the final small-region merge. XPart defaults to 50 diffusion steps and resolution 256, with 512 available for finer reconstruction.
+- The installer pins [source e96be06](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/tree/e96be065375438962375b55326416291342958a7) and [weights 6771744](https://huggingface.co/tencent/Hunyuan3D-Part/tree/677174466c53571e8bacd5050dff5948734a1a4d). P3-SAM needs about 451 MB of weights, or 9.5 GB total with XPart. `PA_HUNYUANPART_ROOT` overrides `dev/hunyuanpart`. The isolated environment inherits `COMFY_PYTHON` and needs GPU PyTorch, compatible FlashAttention and spconv. On ROCm, setup reuses the LATO.2 HIP spconv port or installs it locally.
+- The integration incorporates the sampling fixes from [PR #6](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/pull/6) and [PR #18](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/pull/18). Both modes use the same P3-SAM predictor and batch size. The P3-SAM checkpoint includes Sonata weights, so setup needs no separate Sonata download or root cache. The original upstream demo commands are outside this workflow.
+- Review the [Tencent Hunyuan 3D-Part Community License](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/blob/e96be065375438962375b55326416291342958a7/LICENSE) and [third-party notices](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/blob/e96be065375438962375b55326416291342958a7/NOTICE). The license excludes the EU, UK and South Korea and has additional commercial and distribution terms.
+
 ### AniGen image to rigged mesh
 
 [VAST-AI AniGen](https://github.com/VAST-AI-Research/AniGen) predicts geometry, a skeleton and skin weights from one image. Use a transparent PNG with the limbs visible. For opaque images, the background remover downloads BiRefNet on first use.
@@ -508,6 +537,46 @@ $P pa.py hymotion hero_jump "a person jumps and lands in a crouch" --rig output/
 The default is the 0.46B `HY-Motion-1.0-Lite` checkpoint with a local 5 GB Qwen3-8B Q4_K_M GGUF text encoder running on CPU (`--model standard` selects the 1.0B checkpoint, `--llm int8` the unfused encoder). CPU offload is the default because the node's balanced GPU+CPU mode exhausts both VRAM and RAM on this 16 GB card; `--llm-gpu` opts into that mode anyway. `--duration` (0.5–12 s), `--seed`, `--samples` (1–4), `--cfg` (1–15), `--yaw` and `--scale` map to the Generate/Retarget nodes. Prompts must be English and under 60 words, describing only limb/torso action: animals, props, cameras, multiple people, clothing and loop/in-place modes are not supported.
 
 Output goes to `output/HYMotion/<name>/`: `<name>_*.npz` (SMPL-H `keypoints3d`, `rot6d`, `transl`, root rotations, text, duration and seed), `<name>_*.fbx` (wooden-boy character or a Mixamo FBX), `<name>_*.glb` (only with `--rig`) and `<name>.report.json` (frames, duration and file sizes). Each run stages outputs in a private ComfyUI directory, validates the NPZ and copies only finished files, so a failed run never leaves a partial result. `--rig` expects a Mixamo-bone GLB — for example one produced by `pa.py skintokens … --bones mixamo`; check foot contact and hand placement after retargeting. Set `PA_HYMOTION_PACK`, `PA_HYMOTION_MODELS` or `COMFY_DIR` to override the local paths.
+
+### NVIDIA Kimodo motion generation
+
+[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo) generates humanoid motion from text, spatial constraints or both. The default [Kimodo-SOMA-RP-v1.2](https://huggingface.co/nvidia/Kimodo-SOMA-RP-v1.2) checkpoint downloads about 1.13 GB on first use and produces 77-joint motion at 30 fps. No ComfyUI server is needed.
+
+Run `./setup_kimodo.sh` once. It pins upstream commit `e1c219c`, creates `dev/kimodo/.venv` with its own Transformers 5.1.0 and reuses ComfyUI's ROCm PyTorch. Building the MotionCorrection extension requires GCC/G++, CMake, Python development headers, Eigen and pybind11. Set `PA_KIMODO_ROOT` and `COMFY_PYTHON` to override the defaults.
+
+**Try a path without a text encoder.** The [example constraints](examples/kimodo_walk.json) specify four root positions in metres over 90 frames. The local patch uses Kimodo's empty-prompt mask when only constraints are supplied. The model chooses the gait. Use a fresh name for each run.
+
+```bash
+P=/mnt/ssd/conda-envs/ComfyUI/bin/python
+$P pa.py kimodo pathwalk --constraints examples/kimodo_walk.json --duration 3 --seed 42 --bvh --bvh-standard-tpose
+$P pa.py kimodo hero_walk --constraints examples/kimodo_walk.json --duration 3 --seed 42 --rig character.glb
+```
+
+**Text prompts** require a Hugging Face account with access to [Meta-Llama-3-8B-Instruct](https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct). After approval, use `hf auth login` with a read token. Allow about 16 GB for the Llama weights plus the LLM2Vec adapters. Text encoding defaults to CPU to fit a 16 GB GPU. Set `TEXT_ENCODER_DEVICE=cuda` to use a larger GPU or `TEXT_ENCODER_MODE=api` and `TEXT_ENCODER_URL` to use an existing Kimodo encoder service. Prompts are never silently dropped if encoder access fails.
+
+```bash
+$P pa.py kimodo jog "A person jogs forward, then slows to a stop." --duration 5 --seed 42 --bvh
+$P pa.py kimodo walkchain "Walk forward. Turn around and walk back." --duration "4 4" --samples 2
+```
+
+- Periods separate timed segments. One duration applies to each segment, or pass a quoted list of durations in seconds. `--samples` accepts 1–4 variants. `--steps` defaults to 100. `--no-postprocess` disables the native motion correction pass.
+- The runner validates and publishes `motion.npz` and `run.json` under `ComfyUI/output/Kimodo/<name>/`. Multiple samples use numbered stems such as `motion_00`. SOMA supports `--bvh`. The G1 and SMPL-X models also produce CSV and AMASS data respectively. Some alternate checkpoints require separate access.
+- `--rig` uses SOMA's standard T-pose BVH and Blender to animate a Mixamo humanoid. The animated GLB and Blender scene go to `ComfyUI/output/Retarget/<name>/run_*/`. To reuse a clip, run `$P pa.py retarget hero character.glb /mnt/ssd/ComfyUI/output/Kimodo/pathwalk/motion.bvh`. Import a raw BVH into Blender with scale 0.01, -Z forward, Y up and Update Scene FPS enabled.
+
+### R-DMesh video-guided 4D mesh
+
+[Tencent Hunyuan R-DMesh](https://github.com/Tencent-Hunyuan/R-DMesh) transfers motion from an MP4 to a GLB or FBX mesh. It uses the visible mesh at frame zero, so a skeleton and UVs are optional. The output is a GLB with animated shape keys. For reusable bone animation, see [retargeting](#animate-a-skintokens-humanoid).
+
+```bash
+./setup_rdmesh.sh
+data=dev/rdmesh/R-DMesh/test_data
+$P pa.py rdmesh dance "$data/meshes/warrok_w_kurniawan.fbx" "$data/videos/dance7.mp4"
+```
+
+- Use the ComfyUI Python environment and Blender with the glTF and FBX importers enabled. Set `BLENDER_BIN` if needed. Setup installs the inference adaptations into a dedicated checkout at `dev/rdmesh` (override with `PA_RDMESH_ROOT`). It pins commit `467cb35` and downloads about 24 GB of R-DMesh and Wan2.2 weights. The video path uses the bundled null text embedding and needs no text model.
+- Use a centered subject on a **pure black background**. R-DMesh center-crops the first 64 frames to a square. The public checkpoint requires exactly 64 output frames. Playback is 24 fps, about 2.67 seconds.
+- The defaults use a 256-pixel crop, 4,096 trajectories, five adjacency hops, 0.7 hop decay and 1.5 guidance. See `$P pa.py rdmesh --help` for controls. On smaller GPUs try `--num-traj 1024`. The adjacency matrix grows with the square of the vertex count, so simplify dense meshes first.
+- Find the GLB and `<name>.report.json` under `ComfyUI/output/RDMesh/<name>/`. Import the GLB in Blender at 24 fps and play frames 1–64. Each visible mesh gets 64 morph targets, so large meshes can produce large files. The original mesh stays untouched.
 
 ### Animate a SkinTokens humanoid
 

@@ -1,4 +1,4 @@
-"""Bake a FloodDiffusion2 BVH onto a SkinTokens Mixamo humanoid in Blender."""
+"""Bake a FloodDiffusion2 or Kimodo SOMA BVH onto a Mixamo humanoid in Blender."""
 import os
 from pathlib import Path
 import shutil
@@ -19,7 +19,7 @@ def check_rig(rig):
 def retarget(name, rig, motion, comfy):
     blender = check_rig(rig)
     if motion.suffix.lower() != ".bvh" or not motion.is_file():
-        raise SystemExit(f"Expected a FloodDiffusion2 BVH: {motion}")
+        raise SystemExit(f"Expected a FloodDiffusion2 or Kimodo SOMA BVH: {motion}")
     root = Path(comfy) / "output/Retarget" / name
     root.mkdir(parents=True, exist_ok=True)
     clip = Path(tempfile.mkdtemp(prefix="run_", dir=root)) / name
@@ -37,6 +37,19 @@ def bone_map(armature):
     return {b.name.split(":")[-1]: b for b in armature.pose.bones}
 
 
+def source_bones(armature):
+    bones = bone_map(armature)
+    if {"Root", "Spine1", "Spine2", "Chest", "Neck1", "LeftShin", "RightShin"} <= bones.keys():
+        # SOMA names the thigh Leg and the calf Shin. Map simultaneously so
+        # the original Leg and Spine1 transforms are still available.
+        names = {"Spine1": "Spine", "Spine2": "Spine1", "Chest": "Spine2", "Neck1": "Neck"}
+        for side in ("Left", "Right"):
+            names[side + "Leg"] = side + "UpLeg"
+            names[side + "Shin"] = side + "Leg"
+        return {names.get(key, key): bone for key, bone in bones.items()}
+    return bones
+
+
 def check_humanoid(bones):
     chains = [["Hips", "Spine", "Head"]]
     for side in ("Left", "Right"):
@@ -52,11 +65,11 @@ def bake(source, rig, scene):
     import bpy
     from mathutils import Matrix, Quaternion, Vector
 
-    src, dst = bone_map(source), bone_map(rig)
+    src, dst = source_bones(source), bone_map(rig)
     check_humanoid(src)
     check_humanoid(dst)
     if not {"Neck", "LeftToeBase", "RightToeBase"} <= src.keys():
-        raise ValueError("Expected a FloodDiffusion2 BVH with neck and toe joints")
+        raise ValueError("Expected a BVH with neck and toe joints")
     # SkinTokens can assign Mixamo labels even to quadrupeds.
     head = rig.matrix_world @ dst["Head"].bone.head_local
     shoulders = [rig.matrix_world @ dst[side + "Arm"].bone.head_local for side in ("Left", "Right")]

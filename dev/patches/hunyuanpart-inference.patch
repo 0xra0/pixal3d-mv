@@ -1,0 +1,161 @@
+diff --git a/P3-SAM/demo/auto_mask.py b/P3-SAM/demo/auto_mask.py
+index 45ff254..de0830f 100755
+--- a/P3-SAM/demo/auto_mask.py
++++ b/P3-SAM/demo/auto_mask.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -727 +728 @@ class Timer:
+-def build_adjacent_faces_numba(face_adjacency):
++def build_adjacent_faces_numba(face_adjacency, n_faces):
+@@ -735 +735,0 @@ def build_adjacent_faces_numba(face_adjacency):
+-    n_faces = np.max(face_adjacency) + 1  # 总面片数
+@@ -779,2 +778,0 @@ def mesh_sam(
+-    point_num = 100000
+-    prompt_num = 400
+@@ -784 +782 @@ def mesh_sam(
+-        adjacent_faces = build_adjacent_faces_numba(face_adjacency)
++        adjacent_faces = build_adjacent_faces_numba(face_adjacency, len(mesh.faces))
+@@ -830 +828 @@ def mesh_sam(
+-        step_num = prompt_num // bs + 1
++        step_num = (prompt_num + bs - 1) // bs
+diff --git a/P3-SAM/model.py b/P3-SAM/model.py
+index 15d64d1..4f5d1b9 100644
+--- a/P3-SAM/model.py
++++ b/P3-SAM/model.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -6,2 +7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), '..', 'XPart/partgen'))
+-from models import sonata
+-from utils.misc import smart_load_model
++from partgen.models import sonata
+@@ -18 +18 @@ def build_P3SAM(self): #build p3sam
+-    self.sonata = sonata.load("sonata", repo_id="facebook/sonata", download_root='/root/sonata')
++    self.sonata = sonata.load_by_config(os.path.join(os.path.dirname(__file__), "../XPart/partgen/config/sonata.json"))
+@@ -125 +125 @@ def load_state_dict(self,
+-        ckpt_path = hf_hub_download(repo_id="tencent/Hunyuan3D-Part", filename="p3sam/p3sam.safetensors", local_dir=os.path.join(os.path.expanduser('~'), '/.cache/p3sam/weights'))
++        ckpt_path = hf_hub_download(repo_id="tencent/Hunyuan3D-Part", filename="p3sam/p3sam.safetensors", local_dir=os.path.join(os.path.expanduser('~'), '.cache/p3sam/weights'))
+diff --git a/XPart/partgen/models/autoencoders/attention_blocks.py b/XPart/partgen/models/autoencoders/attention_blocks.py
+index cf11b32..184ebd6 100755
+--- a/XPart/partgen/models/autoencoders/attention_blocks.py
++++ b/XPart/partgen/models/autoencoders/attention_blocks.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -37 +38 @@ from ...utils.misc import logger
+-scaled_dot_product_attention = nn.functional.scaled_dot_product_attention
++from hunyuanpart_compat import attention as scaled_dot_product_attention
+@@ -523 +524 @@ def fps(
+-    from torch_cluster import fps as fps_fn
++    from hunyuanpart_compat import fps as fps_fn
+@@ -525 +526 @@ def fps(
+-    output = fps_fn(src, batch, ratio, random_start, batch_size, ptr)
++    output = fps_fn(src, batch, ratio, random_start)
+diff --git a/XPart/partgen/models/autoencoders/attention_processors.py b/XPart/partgen/models/autoencoders/attention_processors.py
+index 2f24054..4c592fc 100755
+--- a/XPart/partgen/models/autoencoders/attention_processors.py
++++ b/XPart/partgen/models/autoencoders/attention_processors.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -20 +21 @@ import torch.nn.functional as F
+-scaled_dot_product_attention = F.scaled_dot_product_attention
++from hunyuanpart_compat import attention as scaled_dot_product_attention
+diff --git a/XPart/partgen/models/partformer_dit.py b/XPart/partgen/models/partformer_dit.py
+index 3fef840..850e7fd 100755
+--- a/XPart/partgen/models/partformer_dit.py
++++ b/XPart/partgen/models/partformer_dit.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -10,0 +12 @@ from .moe_layers import MoEBlock
++from hunyuanpart_compat import attention
+@@ -223 +225 @@ class CrossAttention(nn.Module):
+-                F.scaled_dot_product_attention(q, k, v)
++                attention(q, k, v)
+@@ -237 +239 @@ class CrossAttention(nn.Module):
+-                    F.scaled_dot_product_attention(q, k_dca, v_dca)
++                    attention(q, k_dca, v_dca)
+@@ -388 +390 @@ class LocalGlobalProcessor:
+-            hidden_states = F.scaled_dot_product_attention(q, k, v)
++            hidden_states = attention(q, k, v)
+diff --git a/XPart/partgen/models/sonata/model.py b/XPart/partgen/models/sonata/model.py
+index 9219844..d57d7c4 100755
+--- a/XPart/partgen/models/sonata/model.py
++++ b/XPart/partgen/models/sonata/model.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -97 +97,0 @@ import spconv.pytorch as spconv
+-import torch_scatter
+@@ -513,2 +513,2 @@ class GridPooling(PointModule):
+-            feat=torch_scatter.segment_csr(
+-                self.proj(point.feat)[indices], idx_ptr, reduce=self.reduce
++            feat=torch.segment_reduce(
++                self.proj(point.feat)[indices], offsets=idx_ptr, reduce=self.reduce
+@@ -516,2 +516,2 @@ class GridPooling(PointModule):
+-            coord=torch_scatter.segment_csr(
+-                point.coord[indices], idx_ptr, reduce="mean"
++            coord=torch.segment_reduce(
++                point.coord[indices], offsets=idx_ptr, reduce="mean"
+@@ -523,2 +523,2 @@ class GridPooling(PointModule):
+-            point_dict["origin_coord"] = torch_scatter.segment_csr(
+-                point.origin_coord[indices], idx_ptr, reduce="mean"
++            point_dict["origin_coord"] = torch.segment_reduce(
++                point.origin_coord[indices], offsets=idx_ptr, reduce="mean"
+@@ -535,2 +535,2 @@ class GridPooling(PointModule):
+-            point_dict["color"] = torch_scatter.segment_csr(
+-                point.color[indices], idx_ptr, reduce="mean"
++            point_dict["color"] = torch.segment_reduce(
++                point.color[indices], offsets=idx_ptr, reduce="mean"
+diff --git a/XPart/partgen/partformer_pipeline.py b/XPart/partgen/partformer_pipeline.py
+index 79c346e..7245b8c 100755
+--- a/XPart/partgen/partformer_pipeline.py
++++ b/XPart/partgen/partformer_pipeline.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv for local Hunyuan3D-Part inference on ROCm.
+@@ -243 +243,0 @@ class PartFormerPipeline(TokenAllocMixin):
+-        p3sam_path = os.path.join(model_dir, "p3sam/p3sam.safetensors")
+@@ -252,6 +252,4 @@ class PartFormerPipeline(TokenAllocMixin):
+-        with open(os.path.join(model_dir, "p3sam/config.json"), "r") as f:
+-            bbox_predictor_config = EasyDict(json.load(f))
+-            bbox_predictor_config["params"]["ckpt_path"] = p3sam_path
+-        # load model
+-        model = instantiate_from_config(model_config)
+-        model.load_state_dict(model_ckpt)
++        # Keep the native BF16 transformer weights and avoid a second 13 GB copy.
++        with torch.device("meta"):
++            model = instantiate_from_config(model_config)
++        model.load_state_dict(model_ckpt, assign=True)
+@@ -263 +261 @@ class PartFormerPipeline(TokenAllocMixin):
+-        bbox_predictor = instantiate_from_config(bbox_predictor_config)
++        bbox_predictor = None  # Boxes are supplied by the P3-SAM stage.
+@@ -364 +362,4 @@ class PartFormerPipeline(TokenAllocMixin):
+-        cond = self.conditioner(part_surface_inbbox, object_surface)
++        # Limit the number of large point-distance matrices live at once.
++        chunks = [self.conditioner(part, obj) for part, obj in zip(
++            part_surface_inbbox.split(2), object_surface.split(2))]
++        cond = {key: torch.cat([chunk[key] for chunk in chunks]) for key in chunks[0]}
+@@ -631,0 +633 @@ class PartFormerPipeline(TokenAllocMixin):
++        self.conditioner.to(device)
+@@ -636,0 +639,3 @@ class PartFormerPipeline(TokenAllocMixin):
++        self.conditioner.cpu()
++        torch.clear_autocast_cache()
++        self.model.to(device)
+@@ -695,0 +701,3 @@ class PartFormerPipeline(TokenAllocMixin):
++        self.model.cpu()
++        torch.clear_autocast_cache()
++        self.vae.to(device)
+@@ -715 +723 @@ class PartFormerPipeline(TokenAllocMixin):
+-                logger.error(f"Failed to export part {i} with error {e}")
++                raise RuntimeError(f"Failed to export part {i}: {e}") from e
+diff --git a/XPart/partgen/utils/mesh_utils.py b/XPart/partgen/utils/mesh_utils.py
+index 315f122..ca944a8 100755
+--- a/XPart/partgen/utils/mesh_utils.py
++++ b/XPart/partgen/utils/mesh_utils.py
+@@ -0,0 +1 @@
++# Modified by pixal3d-mv to keep surface samples within the P3-SAM boxes.
+@@ -190,5 +191,3 @@ def sample_bbox_points_from_trimesh(mesh, aabb, num_points, seed=42):
+-    for part in mesh_in_bbox:
+-        # part_points, face_idx = part.sample(num_points, return_index=True)
+-        part_points, face_idx = trimesh.sample.sample_surface(
+-            part, num_points, seed=seed
+-        )
++    from hunyuanpart_compat import sample_in_box
++    for part, box in zip(mesh_in_bbox, aabb):
++        part_points, face_idx = sample_in_box(part, box, num_points, seed)

@@ -91,5 +91,14 @@ dev/motion2mixamo/
 # AutoRemesher source and Qt build
 /dev/autoremesher/
 
+# R-DMesh pinned source and downloaded checkpoints
+/dev/rdmesh/
+
+# Kimodo pinned source, venv and downloaded checkpoints
+/dev/kimodo/
+
 # AniGen pinned source, inference venv and downloaded checkpoints
 /dev/anigen/
+
+# Hunyuan3D-Part checkout, environment and weights
+/dev/hunyuanpart/

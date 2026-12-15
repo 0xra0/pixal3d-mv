@@ -1,0 +1,64 @@
+diff --git a/Wan2_2/wan/modules/model.py b/Wan2_2/wan/modules/model.py
+index fe2f404..8a119a4 100755
+--- a/Wan2_2/wan/modules/model.py
++++ b/Wan2_2/wan/modules/model.py
+@@ -10 +10 @@ from diffusers.models.modeling_utils import ModelMixin
+-from .attention import flash_attention
++from .attention import attention as flash_attention
+diff --git a/Wan2_2/wan/ti2v.py b/Wan2_2/wan/ti2v.py
+index 437d6fb..6902396 100755
+--- a/Wan2_2/wan/ti2v.py
++++ b/Wan2_2/wan/ti2v.py
+@@ -24 +24 @@ from .modules.t5 import T5EncoderModel
+-from .modules.vae2_2_new import Wan2_2_VAE 
++from .modules.vae2_2_ori import Wan2_2_VAE
+@@ -89,9 +89 @@ class WanTI2V:
+-        self.text_encoder = T5EncoderModel(
+-            text_len=config.text_len,
+-            dtype=config.t5_dtype,
+-            # device=torch.device('cpu'),
+-            device=self.device,
+-            checkpoint_path=os.path.join(checkpoint_dir, config.t5_checkpoint),
+-            tokenizer_path=os.path.join(checkpoint_dir, config.t5_tokenizer),
+-            shard_fn=None)
+-
++        self.text_encoder = None  # R-DMesh v2l uses the bundled null context
+@@ -105,0 +98,2 @@ class WanTI2V:
++        # test_drive extracts features through block 10 only.
++        self.model.blocks = self.model.blocks[:11]
+@@ -144 +138 @@ class WanTI2V:
+-        model.to(self.device)
++        model.to('cpu')
+@@ -644,0 +639 @@ class WanTI2V:
++        print("Encoding reference video with streaming Wan VAE...")
+@@ -645,0 +641,2 @@ class WanTI2V:
++        self.vae.model.cpu()
++        torch.cuda.empty_cache()
+@@ -667,0 +665,2 @@ class WanTI2V:
++            print("Extracting Wan video features...")
++            self.model.to(self.device)
+@@ -673,0 +673,2 @@ class WanTI2V:
++            self.model.to('cpu')
++            torch.cuda.empty_cache()
+diff --git a/networks/rdmeshvae.py b/networks/rdmeshvae.py
+index 539425c..23a5516 100755
+--- a/networks/rdmeshvae.py
++++ b/networks/rdmeshvae.py
+@@ -5 +5 @@ import numpy as np
+-import pytorch3d.ops as ops
++import pytorch3d_stub as ops
+@@ -75,5 +75 @@ class Attention_qkv(nn.Module):
+-        with torch.backends.cuda.sdp_kernel(enable_math=False):
+-            out = F.scaled_dot_product_attention(
+-                q, k, v,
+-                attn_mask=mask,
+-            ) 
++        out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask)
+@@ -236,2 +232 @@ class NeighborAttention(nn.Module):
+-        with torch.backends.cuda.sdp_kernel(enable_math=False):
+-            attn_output = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, scale=scale)
++        attn_output = F.scaled_dot_product_attention(q, k, v, attn_mask=mask, scale=scale)
+@@ -305,2 +300 @@ class TriAttention(nn.Module):
+-        with torch.backends.cuda.sdp_kernel(enable_math=False):
+-            out_cat = F.scaled_dot_product_attention(q, k, v_cat)
++        out_cat = F.scaled_dot_product_attention(q, k, v_cat)

@@ -10,7 +10,7 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
-  pa.py retarget <name> <rig.glb> <motion.bvh>        SkinTokens Mixamo humanoid + FloodDiffusion2 -> animated GLB and
+  pa.py retarget <name> <rig.glb> <motion.bvh>        Mixamo humanoid + FloodDiffusion2 or Kimodo SOMA -> GLB and
                                                         Blender scene in output/Retarget/<name>/ (requires Blender)
   pa.py flooddiffusion2 <name> "<motion>" ["<next motion>" ...] [--frames N] [--seed N] [--rig rig.glb]
                                                         Text -> BVH, MP4 and NPZ in output/FloodDiffusion2/<name>/
@@ -18,9 +18,18 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py hymotion <name> "<motion>" [--rig mixamo.glb] [--model lite|standard] [--duration N] [--seed N]
                                                         Tencent HY-Motion 1.0 text -> 3D motion in output/HYMotion/<name>/
                                                         (NPZ + FBX, animated GLB with --rig; run setup_hymotion.sh once first)
+  pa.py kimodo <name> ["<motion>"] [--constraints FILE] [--duration N] [--seed N] [--bvh] [--rig character.glb]
+                                                        NVIDIA Kimodo text and/or constraints -> output/Kimodo/<name>/
+                                                        (NPZ + BVH/CSV; run setup_kimodo.sh once first)
+  pa.py hunyuanpart <name> <mesh.glb|obj|ply|stl> [--points N] [--prompts N] [--prompt-bs N] [--xpart]
+                                                        P3-SAM segmentation and optional XPart reconstruction
+                                                        in ComfyUI/output/Hunyuan3D-Part/<name>/ (setup_hunyuanpart.sh)
   pa.py anigen <name> <image.png> [--ss-flow DIR] [--slat-flow DIR] [--seed N] [--joints-density N]
                                                         AniGen single image -> rigged GLB + skeleton in
                                                         ComfyUI/output/Anigen/<name>/ (run setup_anigen.sh)
+  pa.py rdmesh <name> <mesh.glb|fbx> <video.mp4> [--num-traj N] [--seed N]
+                                                        Tencent Hunyuan R-DMesh video-guided 4D mesh -> ComfyUI/output/RDMesh/<name>/
+                                                        (animated GLB, run setup_rdmesh.sh once first)
   pa.py worldsculpt <name> <scene_dir> [--instances obj01,obj02] [--prepare-only] [--max-views N]
                                                         Calibrated scene + masks + boxes -> output/3D/<name>_worldsculpt.glb
                                                         (standalone geometry, run setup_worldsculpt.sh once first)
@@ -2090,14 +2099,14 @@ if __name__ == "__main__":
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
                              "flooddiffusion2", "retarget", "watertight", "wtivo",
-                             "autoremesher", "hymotion", "anigen", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "autoremesher", "hymotion", "kimodo", "hunyuanpart", "anigen", "rdmesh", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "anigen") and name in ("-h", "--help")
+    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "anigen", "rdmesh") and name in ("-h", "--help")
     if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
@@ -2114,9 +2123,10 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
-    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "anigen"):
+    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "anigen", "rdmesh"):
         runner = {"autoremesher": "autoremesher.py", "hymotion": "hymotion.py",
-                  "anigen": "anigen_runner.py"}.get(cmd, "watertight.py")
+                  "kimodo": "kimodo_runner.py", "hunyuanpart": "hunyuanpart.py",
+                  "anigen": "anigen_runner.py", "rdmesh": "rdmesh.py"}.get(cmd, "watertight.py")
         sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, runner), *a[1:]],
                                  env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "retarget":
@@ -2124,7 +2134,7 @@ if __name__ == "__main__":
         from retarget import retarget
         parser = argparse.ArgumentParser(prog="pa.py retarget <name>", allow_abbrev=False)
         parser.add_argument("rig", type=Path, help="SkinTokens humanoid GLB rigged with --bones mixamo")
-        parser.add_argument("motion", type=Path, help="FloodDiffusion2 BVH in centimetres")
+        parser.add_argument("motion", type=Path, help="FloodDiffusion2 or Kimodo SOMA BVH in centimetres")
         retarget(name, **vars(parser.parse_args(a[2:])), comfy=COMFY)
     elif cmd == "flooddiffusion2":
         sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, "flooddiffusion2.py"), *a[1:]],
