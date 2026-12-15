@@ -102,3 +102,6 @@ dev/motion2mixamo/
 
 # Hunyuan3D-Part checkout, environment and weights
 /dev/hunyuanpart/
+
+# MeshAnythingV2 pinned source, venv and downloaded checkpoints
+/dev/meshanythingv2/

@@ -77,6 +77,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [NVIDIA Kimodo motion generation](#nvidia-kimodo-motion-generation) | `ComfyUI/output/Kimodo/<name>/` (NPZ, optional BVH and rig animation) |
 | [HY-Motion 1.0 text to motion](#hy-motion-10-text-to-motion) | `output/HYMotion/<name>/` (NPZ, FBX, optional animated GLB and report) |
 | [Hunyuan3D-Part mesh decomposition](#hunyuan3d-part-mesh-decomposition) | `ComfyUI/output/Hunyuan3D-Part/<name>/` (P3-SAM segments and optional XPart reconstruction) |
+| [MeshAnythingV2 artist-style retopology](#meshanythingv2-artist-style-retopology) | `ComfyUI/output/MeshAnythingV2/<name>/` (low-poly GLB, OBJ and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -395,6 +396,24 @@ On a 16 GB Radeon RX 6800, the three-piece lamp test used `--points 24000 --prom
 - The installer pins [source e96be06](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/tree/e96be065375438962375b55326416291342958a7) and [weights 6771744](https://huggingface.co/tencent/Hunyuan3D-Part/tree/677174466c53571e8bacd5050dff5948734a1a4d). P3-SAM needs about 451 MB of weights, or 9.5 GB total with XPart. `PA_HUNYUANPART_ROOT` overrides `dev/hunyuanpart`. The isolated environment inherits `COMFY_PYTHON` and needs GPU PyTorch, compatible FlashAttention and spconv. On ROCm, setup reuses the LATO.2 HIP spconv port or installs it locally.
 - The integration incorporates the sampling fixes from [PR #6](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/pull/6) and [PR #18](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/pull/18). Both modes use the same P3-SAM predictor and batch size. The P3-SAM checkpoint includes Sonata weights, so setup needs no separate Sonata download or root cache. The original upstream demo commands are outside this workflow.
 - Review the [Tencent Hunyuan 3D-Part Community License](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/blob/e96be065375438962375b55326416291342958a7/LICENSE) and [third-party notices](https://github.com/Tencent-Hunyuan/Hunyuan3D-Part/blob/e96be065375438962375b55326416291342958a7/NOTICE). The license excludes the EU, UK and South Korea and has additional commercial and distribution terms.
+
+### MeshAnythingV2 artist-style retopology
+
+[MeshAnythingV2](https://github.com/buaacyw/MeshAnythingV2) (ICCV 2025) turns a dense mesh into a clean, artist-created low-poly mesh using adjacent mesh tokenization. It works best on sharp, watertight geometry from reconstruction or scanning — feed-forward 3D generators can be too soft. Output stays under about 1600 faces. Normals and materials from the source are not kept.
+
+```bash
+./setup_meshanythingv2.sh
+$P pa.py meshanythingv2 lantern_low output/3D/brasslantern_meshaxiom.glb --mc
+$P pa.py meshanythingv2 lantern_detail output/3D/brasslantern_meshaxiom.glb --mc --mc-level 8 --seed 42
+```
+
+`--mc` runs Marching Cubes first to match the training domain; level 7 is a 128³ grid and level 8 is 256³. Use a fresh name for each run. Output goes to `ComfyUI/output/MeshAnythingV2/<name>/` as `<name>.glb`, `<name>.obj` and `run.json`; the report records the seed, face count and bounds. `--sampling` enables stochastic decoding instead of greedy decoding.
+
+- On a 16 GB Radeon RX 6800, the brass lantern test with `--mc --seed 42` took about 3.4 minutes and produced 1,660 faces. See `output/MeshAnythingV2/lantern_ma2/` for the GLB, OBJ, report and preview.
+- Setup pins [source 461d3b6](https://github.com/buaacyw/MeshAnythingV2/tree/461d3b6ed750ab3443281b2e4a0e30e8ee98097e) and [weights](https://huggingface.co/Yiwen-ntu/meshanythingv2) (`model.safetensors`, about 2 GB, plus `config.json`). `PA_MESHANYTHINGV2_ROOT` overrides `dev/meshanythingv2`.
+- The installer creates an isolated venv inheriting the rig's ROCm PyTorch and flash-attn build, and pins Transformers 4.39.3 / Accelerate 0.28.0 because newer releases removed `to_bettertransformer` and changed `generate()`. The OPT-350M config is cached at setup so inference runs offline. A visible AMD or NVIDIA GPU is required.
+- The integration patches upstream to load the cached weights and OPT config locally. Upstream's inference script still constructs the point cloud and detokenizes the generated faces; this runner stages one mesh, validates the result and publishes the GLB atomically.
+- Upstream code is under the [S-Lab License 1.0](https://github.com/buaacyw/MeshAnythingV2/blob/main/LICENSE.txt), which permits non-commercial use with attribution. Review it before redistributing generated assets.
 
 ### AniGen image to rigged mesh
 
