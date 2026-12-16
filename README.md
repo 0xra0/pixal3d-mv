@@ -86,6 +86,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [cuacd convex decomposition](#cuacd-convex-decomposition) | `ComfyUI/output/CuACD/<name>/` (convex-hull collision GLB and report) |
 | [meshoptimizer GLB optimization](#meshoptimizer-glb-optimization) | `ComfyUI/output/MeshOptimizer/<name>/` (optimized GLB and report) |
 | [glTF-Validator validation](#gltf-validator-validation) | `ComfyUI/output/glTFValidator/<name>/` (JSON validation report) |
+| [motionbricks generation](#motionbricks-generation) | `ComfyUI/output/MotionBricks/<name>/` (NPZ motion clips, BVH for SOMA, report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -551,6 +552,20 @@ $P pa.py gltfval quiet_check assets/chair.glb --ignore BUFFER_VIEW_TARGET_MISSIN
 Output goes to `ComfyUI/output/glTFValidator/<name>/`: `<name>.report.json` (the full validator report) plus `run.json` with the parameters and issue counts. By default the command is **report-only** — it always publishes the report and exits 0. Use `--fail-on none|error|warning|info|hint` to make it exit non-zero when an issue at or above that severity is found (useful in CI); the report is still written. `--max-issues N` caps reported issues (0 = unlimited) and `--ignore CODE` mutes an issue code (repeatable). Use a fresh name for each run; the runner refuses to overwrite an existing folder.
 
 - Setup pins [source 40a561d](https://github.com/KhronosGroup/glTF-Validator/tree/40a561dad1bfaee4f1adbcb3d0fb0718fdf6b200) into `dev/gltfvalidator` for lineage and installs the matching published npm package `gltf-validator@2.0.0-dev.3.10` into an isolated prefix, with a local Node binary. `PA_GLTFVAL_ROOT` overrides the root. No Dart SDK is needed — the pinned source declares Dart `<3.0.0`, but the npm artifact is compiled to JS, so this integration runs fully on this host (a real GLB validation is covered by the tests). Upstream is [Apache-2.0 licensed](https://github.com/KhronosGroup/glTF-Validator/blob/main/LICENSE).
+
+### motionbricks generation
+
+[motionbricks](https://github.com/NVlabs/motionbricks) (NVIDIA) generates humanoid/robot motion between keyframe poses at 30 Hz: SOMA human and Unitree G1. Upstream requires TensorRT/NVIDIA; we apply the open [AMD/ONNX PR #4](https://github.com/NVlabs/motionbricks/pull/4) locally (`patches/motionbricks-amd-pr4.patch`). That decouples TensorRT and adds ONNX Runtime: on Linux there is no DirectML provider, so inference runs on **CPU**; on Windows an AMD GPU uses DirectML; on NVIDIA TensorRT remains available. This is CPU inference here, not ROCm GPU acceleration.
+
+```bash
+./setup_motionbricks.sh                       # ~2 GB clone + LFS models (~1 GB), uv venv
+$P pa.py motionbricks walk_01                  # SOMA: NPZ + BVH
+$P pa.py motionbricks g1_run --model unitree_g1 --segments 3
+```
+
+Output goes to `ComfyUI/output/MotionBricks/<name>/`: `<name>.npz` (one array per chained generation), `<name>.bvh` for SOMA only (G1 uses DOF coordinates, which have no BVH skeleton), and `run.json` with model/layout/frame counts. `--segments N` (1–8) chains generations; `--targets T1,T2,...` sets target times in the source clip; `--clip` overrides the bundled walk clip. Use a fresh name for each run; the runner refuses to overwrite an existing folder.
+
+- Setup pins [source 54fc563](https://github.com/NVlabs/motionbricks/tree/54fc563aeaaf819a753d72cc9fdc6713989cdd43), pulls LFS assets (bundled FP16/FP32 ONNX models), applies PR #4 from `patches/`, and syncs an isolated uv venv (Python 3.12, ONNX Runtime 1.31, warp 1.17). `PA_MOTIONBRICKS_ROOT` overrides the root. `--precision` and `--backend` are recorded for provenance; upstream's `auto` path selects CPU here. Verified end-to-end on this host: CPU generation produced 26- and 50-frame segments, and the exported SOMA BVH round-tripped through upstream's loader. Upstream is [Apache-2.0 / CC-BY-4.0 licensed](https://github.com/NVlabs/motionbricks/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 

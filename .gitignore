@@ -129,3 +129,6 @@ dev/motion2mixamo/
 
 # glTF-Validator pinned source, npm package and node runtime
 /dev/gltfvalidator/
+
+# motionbricks pinned source (incl. LFS models) and uv venv
+/dev/motionbricks/
