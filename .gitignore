@@ -105,3 +105,6 @@ dev/motion2mixamo/
 
 # MeshAnythingV2 pinned source, venv and downloaded checkpoints
 /dev/meshanythingv2/
+
+# garment-gen pinned source, GarmentCode, venv and downloaded checkpoints
+/dev/garmentgen/

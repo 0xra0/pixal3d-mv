@@ -1,0 +1,26 @@
+diff --git a/src/swifttailor/patternmaker/internvl/modeling_internvl_chat.py b/src/swifttailor/patternmaker/internvl/modeling_internvl_chat.py
+index 878532b..a1b06ee 100644
+--- a/src/swifttailor/patternmaker/internvl/modeling_internvl_chat.py
++++ b/src/swifttailor/patternmaker/internvl/modeling_internvl_chat.py
+@@ -65,7 +65,7 @@ class InternVLChatModel(PreTrainedModel):
+         config: InternVLChatConfig,
+         vision_model=None,
+         language_model=None,
+-        use_flash_attn=True,
++        use_flash_attn=False,  # gfx1030: flash-attn varlen path breaks Qwen2 generation
+     ):
+         super().__init__(config)
+ 
+diff --git a/src/swifttailor/patternmaker/st_model.py b/src/swifttailor/patternmaker/st_model.py
+index fe438b5..5a4cfaf 100644
+--- a/src/swifttailor/patternmaker/st_model.py
++++ b/src/swifttailor/patternmaker/st_model.py
+@@ -271,7 +271,7 @@ class SwiftTailorModel(SwiftTailorMetaModel, PreTrainedModel):
+         config: SwiftTailorConfig,
+         vision_model=None,
+         language_model=None,
+-        use_flash_attn=True,
++        use_flash_attn=False,  # gfx1030: flash-attn varlen path breaks Qwen2 generation
+         **kwargs,
+     ):
+         """Build or attach the vision tower, language model, and projection MLP.

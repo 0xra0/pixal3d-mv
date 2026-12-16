@@ -78,6 +78,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [HY-Motion 1.0 text to motion](#hy-motion-10-text-to-motion) | `output/HYMotion/<name>/` (NPZ, FBX, optional animated GLB and report) |
 | [Hunyuan3D-Part mesh decomposition](#hunyuan3d-part-mesh-decomposition) | `ComfyUI/output/Hunyuan3D-Part/<name>/` (P3-SAM segments and optional XPart reconstruction) |
 | [MeshAnythingV2 artist-style retopology](#meshanythingv2-artist-style-retopology) | `ComfyUI/output/MeshAnythingV2/<name>/` (low-poly GLB, OBJ and report) |
+| [garment-gen / SwiftTailor 3D garments](#garment-gen--swifttailor-3d-garments) | `ComfyUI/output/GarmentGen/<name>/` (garment GLB, OBJ, sewing patterns and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -414,6 +415,24 @@ $P pa.py meshanythingv2 lantern_detail output/3D/brasslantern_meshaxiom.glb --mc
 - The installer creates an isolated venv inheriting the rig's ROCm PyTorch and flash-attn build, and pins Transformers 4.39.3 / Accelerate 0.28.0 because newer releases removed `to_bettertransformer` and changed `generate()`. The OPT-350M config is cached at setup so inference runs offline. A visible AMD or NVIDIA GPU is required.
 - The integration patches upstream to load the cached weights and OPT config locally. Upstream's inference script still constructs the point cloud and detokenizes the generated faces; this runner stages one mesh, validates the result and publishes the GLB atomically.
 - Upstream code is under the [S-Lab License 1.0](https://github.com/buaacyw/MeshAnythingV2/blob/main/LICENSE.txt), which permits non-commercial use with attribution. Review it before redistributing generated assets.
+
+### garment-gen / SwiftTailor 3D garments
+
+[SwiftTailor](https://github.com/Qualcomm-AI-research/garment-gen) (CVPR 2026) generates a sewing pattern from text and/or a front-view image with PatternMaker (InternVL3-2B + Qwen2), then reconstructs a watertight 3D garment mesh with GarmentSewer. The mesh needs no cloth simulator and is simulation-ready.
+
+```bash
+./setup_garmentgen.sh
+$P pa.py garmentgen dress_coat --text "a long-sleeve wool coat"
+$P pa.py garmentgen dress_photo --image assets/dress.png --text "sleeveless summer dress"
+```
+
+Output goes to `ComfyUI/output/GarmentGen/<name>/`: `<name>.glb`, `<name>.obj`, the generated sewing-pattern JSON files and `run.json`. Use a fresh name for each run.
+
+- Setup pins [garment-gen 59ff6cb](https://github.com/Qualcomm-AI-research/garment-gen/tree/59ff6cbd99ee649a1a2cb026c002eebe7ac3f0ff) and [GarmentCode d449629](https://github.com/maria-korosteleva/GarmentCode/tree/d449629979028123a5c4dc9e732a2ec19b7fce31). It fetches the [v1.0.0 release weights](https://github.com/Qualcomm-AI-research/garment-gen/releases/tag/v1.0.0) (~8.6 GB in five parts) and the InternVL3-2B tokenizer, and caches them under `dev/garmentgen`. Set `PA_GARMENTGEN_ROOT` to override that directory.
+- The installer uses an isolated venv inheriting the rig's ROCm PyTorch. Inference needs neither the NVIDIA Warp cloth simulator nor DeepSpeed/pytorch3d, so those CUDA-only dependencies are skipped. `--precision` defaults to `bf16`; `--resolution` controls the boxmesh coarseness (larger is faster).
+- On a 16 GB Radeon RX 6800, the text test with `--text "a long-sleeve wool coat"` took about 2 minutes and produced 174,637 faces. See `output/GarmentGen/coat_text/` for the GLB, OBJ, sewing pattern, report and preview.
+- On this machine the system fontconfig needs a newer expat than Conda's copy exposes, so the runner preloads `/usr/lib/libexpat.so.1` for CairoSVG. PatternMaker uses its eager-attention fallback because the flash-attn varlen path fails to generate with Qwen2 on gfx1030. A visible AMD or NVIDIA GPU is required.
+- Upstream is [BSD-3-Clause-Clear](https://github.com/Qualcomm-AI-research/garment-gen/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 
