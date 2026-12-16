@@ -83,6 +83,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [MatLat PBR texture generation](#matlat-pbr-texture-generation) | `ComfyUI/output/MatLat/<name>/` (PBR-textured GLB, texture strips and report) |
 | [Infinigen procedural assets](#infinigen-procedural-assets) | `ComfyUI/output/Infinigen/<name>/` (procedural PBR GLB, optional baked OBJ and report) |
 | [SpatialGen scene generation](#spatialgen-scene-generation) | `ComfyUI/output/SpatialGen/<name>/` (multi-view scene point clouds, render grids and report) |
+| [cuacd convex decomposition](#cuacd-convex-decomposition) | `ComfyUI/output/CuACD/<name>/` (convex-hull collision GLB and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -504,6 +505,21 @@ Output goes to `ComfyUI/output/SpatialGen/<name>/`: `validation/<tag>/<infer_tag
 - Setup pins [source 677c116](https://github.com/manycore-research/SpatialGen/tree/677c1168b359b00ae4a64a58783bc71048aabcdd) into `dev/spatialgen`, installs the pure-Python dependencies into an isolated venv and downloads the [SpatialGen-1.0 weights](https://huggingface.co/manycore-research/SpatialGen-1.0) (~3 GB) and the [SpatialGen test set](https://huggingface.co/datasets/manycore-research/SpatialGen-Testset) (~1.3 GB, 48 rooms). `PA_SPATIALGEN_ROOT` overrides the root; `PA_SPATIALGEN_SKIP_WEIGHTS=1` and `PA_SPATIALGEN_SKIP_DATA=1` skip the downloads.
 - **GPU limitation:** inference requires an NVIDIA GPU. `pytorch3d`, `xformers` and the CUDA `diff-gaussian-rasterization` extension used by Sparse-RaDeGS cannot be built on the ROCm host here, so only staging, argument handling and output collection are verified locally; no scene was generated. Install those CUDA extensions on an NVIDIA machine before running a real job. `--mode t2s` additionally needs FLUX.1-dev and the FLUX.1-Wireframe ControlNet LoRA, downloaded on first use.
 - The weights are derived from SD 2.1 ([CreativeML Open RAIL++-M](https://github.com/Stability-AI/stablediffusion/blob/main/LICENSE-MODEL)) and the wireframe LoRA is [FLUX.1-dev Non-Commercial](https://github.com/black-forest-labs/flux/blob/main/model_licenses/LICENSE-FLUX1-dev); the upstream repository is [MIT licensed](https://github.com/manycore-research/SpatialGen/blob/main/LICENSE).
+
+### cuacd convex decomposition
+
+[cuacd](https://github.com/eliphatfs/cuacd) (SIGGRAPH Asia 2026) is a fully GPU-resident approximate convex decomposition tool. It splits a mesh into convex hulls that physics engines, motion planners and grasping pipelines can query far faster than a raw triangle soup. The runner uses the upstream CLI and publishes a single GLB with one node per convex part.
+
+```bash
+./setup_cuacd.sh
+$P pa.py cuacd chair_01 assets/chair.glb --threshold 0.05
+$P pa.py cuacd tight_01 assets/chair.glb --threshold 0.02 --preprocess on --parts
+```
+
+Output goes to `ComfyUI/output/CuACD/<name>/`: `<name>.glb` (one convex part per node) plus `run.json` with the part count and the parameters used. Lower `--threshold` fits tighter but yields more parts; `--preprocess on` remeshes to a watertight manifold first (upstream `auto` only remeshes when its audit kernel flags the input). `--parts` saves the cut fragments instead of their convex hulls. Use a fresh name for each run; the runner refuses to overwrite an existing folder.
+
+- Setup pins [source 8aa6979](https://github.com/eliphatfs/cuacd/tree/8aa697953cf00d97bd84af61c330dadc42f99383) into `dev/cuacd` and installs the published `cuacd` wheel into an isolated venv. `PA_CUACD_ROOT` overrides the root. No CUDA toolkit, PyTorch or model weights are needed — kernels ship pre-compiled.
+- **GPU limitation:** cuacd kernels need an NVIDIA GPU (sm_70+) and `libcuda.so.1`. There is no NVIDIA driver on this ROCm host, so only staging, argument handling and output collection are verified locally; no mesh was decomposed here. Run `pa.py cuacd` on an NVIDIA machine. Upstream is [LGPL-2.1-or-later](https://github.com/eliphatfs/cuacd/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 

@@ -47,6 +47,9 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py spatialgen <name> [--scene scene_00000] [--mode i2s|t2s] [--prompt "..."] [--seed N]
                                                         SpatialGen layout + image/text -> multi-view scene point clouds in
                                                         ComfyUI/output/SpatialGen/<name>/ (run setup_spatialgen.sh once first)
+  pa.py cuacd <name> <mesh.glb> [--threshold 0.05] [--preprocess auto|on|off] [--parts]
+                                                        cuacd mesh -> convex collision GLB in
+                                                        ComfyUI/output/CuACD/<name>/ (run setup_cuacd.sh once first; NVIDIA GPU)
   pa.py anigen <name> <image.png> [--ss-flow DIR] [--slat-flow DIR] [--seed N] [--joints-density N]
                                                         AniGen single image -> rigged GLB + skeleton in
                                                         ComfyUI/output/Anigen/<name>/ (run setup_anigen.sh)
@@ -2122,14 +2125,14 @@ if __name__ == "__main__":
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
                              "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
                              "flooddiffusion2", "retarget", "watertight", "wtivo",
-                             "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "anigen", "rdmesh", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "anigen", "rdmesh", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
                              "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "anigen", "rdmesh") and name in ("-h", "--help")
+    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "anigen", "rdmesh") and name in ("-h", "--help")
     if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
@@ -2146,13 +2149,13 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
-    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "anigen", "rdmesh"):
+    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "anigen", "rdmesh"):
         runner = {"autoremesher": "autoremesher.py", "hymotion": "hymotion.py",
                   "kimodo": "kimodo_runner.py", "hunyuanpart": "hunyuanpart.py",
                   "meshanythingv2": "meshanythingv2.py", "garmentgen": "garmentgen.py",
                   "garmentparticles": "garmentparticles.py", "matlat": "matlat.py",
                   "infinigen": "infinigen.py", "spatialgen": "spatialgen.py",
-                  "anigen": "anigen_runner.py", "rdmesh": "rdmesh.py"}.get(cmd, "watertight.py")
+                  "cuacd": "cuacd_runner.py", "anigen": "anigen_runner.py", "rdmesh": "rdmesh.py"}.get(cmd, "watertight.py")
         sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, runner), *a[1:]],
                                  env=dict(os.environ, COMFY_DIR=COMFY)))
     elif cmd == "retarget":

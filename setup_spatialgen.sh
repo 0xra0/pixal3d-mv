@@ -60,8 +60,15 @@ captions = hf_hub_download('manycore-research/SpatialGen-Testset',
                            local_dir=root / 'data')
 target = root / 'SpatialGen-Testset'
 if not (target / 'scene_00000').is_dir():
+    # zipfile.extractall has no `filter` before Python 3.14; apply the data-filter
+    # rules ourselves so a hostile archive cannot escape the extraction root.
     with zipfile.ZipFile(archive) as zf:
-        zf.extractall(target)
+        for info in zf.infolist():
+            name = info.filename
+            if (name.startswith('/') or '\\' in name or '..' in Path(name).parts
+                    or (info.external_attr >> 16) & 0o170000 in (0o120000, 0o140000)):
+                raise SystemExit(f'refusing unsafe archive entry: {name}')
+            zf.extract(info, target)
 (target / 'test_split_caption.jsonl').write_bytes(Path(captions).read_bytes())
 print('test set:', target, len(list(target.glob('scene_*'))), 'scenes')
 PY
