@@ -85,6 +85,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [SpatialGen scene generation](#spatialgen-scene-generation) | `ComfyUI/output/SpatialGen/<name>/` (multi-view scene point clouds, render grids and report) |
 | [cuacd convex decomposition](#cuacd-convex-decomposition) | `ComfyUI/output/CuACD/<name>/` (convex-hull collision GLB and report) |
 | [meshoptimizer GLB optimization](#meshoptimizer-glb-optimization) | `ComfyUI/output/MeshOptimizer/<name>/` (optimized GLB and report) |
+| [glTF-Validator validation](#gltf-validator-validation) | `ComfyUI/output/glTFValidator/<name>/` (JSON validation report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -535,6 +536,21 @@ $P pa.py meshopt small_01 assets/chair.glb --simplify 0.5 --compress --precision
 Output goes to `ComfyUI/output/MeshOptimizer/<name>/`: `<name>.glb` plus `run.json` with the parameters used. By default only the safe optimizations run (vertex-cache/fetch + 16-bit quantization), producing a GLB any loader can read. Use `--compress` for `EXT_meshopt_compression` (smaller file, requires a meshopt decoder downstream), `--simplify R` to target a triangle/point ratio `R` in `(0, 1]`, `--no-quantize` to keep float positions, and `--keep-nodes` to preserve named nodes. Use a fresh name for each run; the runner refuses to overwrite an existing folder.
 
 - Setup pins [source 67a14bf](https://github.com/zeux/meshoptimizer/tree/67a14bf4845963b35b67f857234ab3baf62260d9) into `dev/meshoptimizer`, builds `gltfpack` with the local C++ toolchain (CMake, Release) and places the binary at `dev/meshoptimizer/gltfpack`. `PA_MESHOPT_ROOT` overrides the root. No GPU, Python venv, CUDA toolkit or weights are needed — this integration runs fully on this host, and a real GLB round-trip is covered by the tests. Upstream is [MIT licensed](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md).
+
+### glTF-Validator validation
+
+[glTF-Validator](https://github.com/KhronosGroup/glTF-Validator) is the Khronos reference validator for glTF 2.0. It checks JSON/GLB structure, buffers and accessors, images and known extensions, and emits a JSON report of errors, warnings, infos and hints.
+
+```bash
+./setup_gltfvalidator.sh
+$P pa.py gltfval chair_check assets/chair.glb
+$P pa.py gltfval strict_check assets/chair.glb --max-issues 20 --fail-on warning
+$P pa.py gltfval quiet_check assets/chair.glb --ignore BUFFER_VIEW_TARGET_MISSING
+```
+
+Output goes to `ComfyUI/output/glTFValidator/<name>/`: `<name>.report.json` (the full validator report) plus `run.json` with the parameters and issue counts. By default the command is **report-only** — it always publishes the report and exits 0. Use `--fail-on none|error|warning|info|hint` to make it exit non-zero when an issue at or above that severity is found (useful in CI); the report is still written. `--max-issues N` caps reported issues (0 = unlimited) and `--ignore CODE` mutes an issue code (repeatable). Use a fresh name for each run; the runner refuses to overwrite an existing folder.
+
+- Setup pins [source 40a561d](https://github.com/KhronosGroup/glTF-Validator/tree/40a561dad1bfaee4f1adbcb3d0fb0718fdf6b200) into `dev/gltfvalidator` for lineage and installs the matching published npm package `gltf-validator@2.0.0-dev.3.10` into an isolated prefix, with a local Node binary. `PA_GLTFVAL_ROOT` overrides the root. No Dart SDK is needed — the pinned source declares Dart `<3.0.0`, but the npm artifact is compiled to JS, so this integration runs fully on this host (a real GLB validation is covered by the tests). Upstream is [Apache-2.0 licensed](https://github.com/KhronosGroup/glTF-Validator/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 
