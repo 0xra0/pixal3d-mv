@@ -123,3 +123,6 @@ dev/motion2mixamo/
 
 # cuacd pinned source and venv
 /dev/cuacd/
+
+# meshoptimizer pinned source, build and gltfpack binary
+/dev/meshoptimizer/

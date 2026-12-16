@@ -84,6 +84,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [Infinigen procedural assets](#infinigen-procedural-assets) | `ComfyUI/output/Infinigen/<name>/` (procedural PBR GLB, optional baked OBJ and report) |
 | [SpatialGen scene generation](#spatialgen-scene-generation) | `ComfyUI/output/SpatialGen/<name>/` (multi-view scene point clouds, render grids and report) |
 | [cuacd convex decomposition](#cuacd-convex-decomposition) | `ComfyUI/output/CuACD/<name>/` (convex-hull collision GLB and report) |
+| [meshoptimizer GLB optimization](#meshoptimizer-glb-optimization) | `ComfyUI/output/MeshOptimizer/<name>/` (optimized GLB and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -520,6 +521,20 @@ Output goes to `ComfyUI/output/CuACD/<name>/`: `<name>.glb` (one convex part per
 
 - Setup pins [source 8aa6979](https://github.com/eliphatfs/cuacd/tree/8aa697953cf00d97bd84af61c330dadc42f99383) into `dev/cuacd` and installs the published `cuacd` wheel into an isolated venv. `PA_CUACD_ROOT` overrides the root. No CUDA toolkit, PyTorch or model weights are needed — kernels ship pre-compiled.
 - **GPU limitation:** cuacd kernels need an NVIDIA GPU (sm_70+) and `libcuda.so.1`. There is no NVIDIA driver on this ROCm host, so only staging, argument handling and output collection are verified locally; no mesh was decomposed here. Run `pa.py cuacd` on an NVIDIA machine. Upstream is [LGPL-2.1-or-later](https://github.com/eliphatfs/cuacd/blob/main/LICENSE).
+
+### meshoptimizer GLB optimization
+
+[meshoptimizer](https://github.com/zeux/meshoptimizer) provides `gltfpack`, a CLI that optimizes glTF/GLB files for GPU rendering: vertex-cache and vertex-fetch reordering, quantization, and optional mesh compression or simplification. The runner publishes a standard, ready-to-use GLB.
+
+```bash
+./setup_meshoptimizer.sh
+$P pa.py meshopt chair_01 assets/chair.glb
+$P pa.py meshopt small_01 assets/chair.glb --simplify 0.5 --compress --precision 12
+```
+
+Output goes to `ComfyUI/output/MeshOptimizer/<name>/`: `<name>.glb` plus `run.json` with the parameters used. By default only the safe optimizations run (vertex-cache/fetch + 16-bit quantization), producing a GLB any loader can read. Use `--compress` for `EXT_meshopt_compression` (smaller file, requires a meshopt decoder downstream), `--simplify R` to target a triangle/point ratio `R` in `(0, 1]`, `--no-quantize` to keep float positions, and `--keep-nodes` to preserve named nodes. Use a fresh name for each run; the runner refuses to overwrite an existing folder.
+
+- Setup pins [source 67a14bf](https://github.com/zeux/meshoptimizer/tree/67a14bf4845963b35b67f857234ab3baf62260d9) into `dev/meshoptimizer`, builds `gltfpack` with the local C++ toolchain (CMake, Release) and places the binary at `dev/meshoptimizer/gltfpack`. `PA_MESHOPT_ROOT` overrides the root. No GPU, Python venv, CUDA toolkit or weights are needed — this integration runs fully on this host, and a real GLB round-trip is covered by the tests. Upstream is [MIT licensed](https://github.com/zeux/meshoptimizer/blob/master/LICENSE.md).
 
 ### AniGen image to rigged mesh
 
