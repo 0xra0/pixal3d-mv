@@ -111,3 +111,6 @@ dev/motion2mixamo/
 
 # GarmentParticles pinned source, venv and downloaded checkpoints/data
 /dev/garmentparticles/
+
+# MatLat pinned source, venv and downloaded checkpoints/SD3.5 components
+/dev/matlat/

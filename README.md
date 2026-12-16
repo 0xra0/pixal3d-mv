@@ -80,6 +80,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [MeshAnythingV2 artist-style retopology](#meshanythingv2-artist-style-retopology) | `ComfyUI/output/MeshAnythingV2/<name>/` (low-poly GLB, OBJ and report) |
 | [garment-gen / SwiftTailor 3D garments](#garment-gen--swifttailor-3d-garments) | `ComfyUI/output/GarmentGen/<name>/` (garment GLB, OBJ, sewing patterns and report) |
 | [GarmentParticles generation](#garmentparticles-generation) | `ComfyUI/output/GarmentParticles/<name>/` (particle PLY, sewing patterns, renders and report) |
+| [MatLat PBR texture generation](#matlat-pbr-texture-generation) | `ComfyUI/output/MatLat/<name>/` (PBR-textured GLB, texture strips and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -452,6 +453,23 @@ Output goes to `ComfyUI/output/GarmentParticles/<name>/`: generated `pcd_*.ply` 
 - `--text` overrides the dataset caption; otherwise the released caption for each sample is used. `--samples` limits how many garments are generated, `--steps` controls diffusion steps, `--backend` selects torch or flash-attn attention, `--dtype` sets the autocast dtype (fp16 by default) and `--tokens` reduces point-cloud tokens for smoke tests. `--naive-attn` switches to a pure-PyTorch varlen attention implementation.
 - **GPU limitation:** on the gfx1030 Radeon used here the released checkpoints produce non-finite particle clouds, and the runner rejects them rather than publishing invalid samples. Installation, model loading, dataset preparation and both diffusion stages were verified locally; generating usable garments currently needs an NVIDIA GPU. Use a newer ROCm flash-attn/ckpt combination if retrying on AMD.
 - The CUDA Earth Mover's Distance extension is only used by the interactive editing server, so it is not built here. Upstream is [MIT licensed](https://github.com/garment-particles/GarmentParticles/blob/main/LICENSE).
+
+### MatLat PBR texture generation
+
+[MatLat](https://github.com/KAIST-Visual-AI-Group/MatLat) (CVPR 2026 Highlight) generates PBR material maps from a mesh and a text prompt: MatVAE encodes the material latent space and MatDiff renders geometry-conditioned albedo/roughness/metallic maps, which are unprojected back onto the mesh. Unlike [garment-gen](#garment-gen--swifttailor-3d-garments) it textures an existing mesh rather than generating one.
+
+```bash
+./setup_matlat.sh
+$P pa.py matlat leather_coat input/coat.glb --prompt "worn brown leather with brass buttons" --steps 30
+$P pa.py matlat ceramic_vase input/vase.glb --text "glazed blue ceramic" --keep-strips
+```
+
+Output goes to `ComfyUI/output/MatLat/<name>/`: a stable `<name>.glb` plus the upstream `<mesh stem>.glb`, optional texture strips/QA renders, `cpsnr.json` and `run.json`. Use a fresh name for each run; the runner refuses to overwrite an existing folder and validates every GLB before publishing.
+
+- Setup pins [source a0ce5d3](https://github.com/KAIST-Visual-AI-Group/MatLat/tree/a0ce5d359bb58cad503099d109955b1c88dbab05) and downloads the [MatVAE and MatDiff checkpoints](https://huggingface.co/32V/MatLat) (~5.7 GB, CC BY-NC 4.0), the RealESRGAN and LaMa post-processing weights, SD3.5-medium (~16 GB, from an ungated mirror because `stabilityai/stable-diffusion-3.5-medium` requires licence approval here) and the null prompt embeddings into `dev/matlat`. `PA_MATLAT_ROOT` overrides the root, `PA_MATLAT_SD35_REPO` the SD3.5 mirror; `PA_MATLAT_SKIP_WEIGHTS=1` and `PA_MATLAT_SKIP_SD35=1` skip the respective downloads.
+- The patch makes CV-CUDA optional with an OpenCV inpaint fallback for UV padding (CV-CUDA is NVIDIA-only), keeps the three SD3.5 text encoders on the CPU by default so the diffusion transformer fits in 16-20 GB of VRAM (`--gpu-text` restores GPU encoding), and adds a pure-PyTorch sparse-attention reference path (`--ref-attn`). The Triton kernel and nvdiffrast were both verified working on the RX 6800 here; `--steps`, `--guidance`, `--seed`, `--precision`, `--negative`, `--uv-size` and `--keep-strips` map to the upstream inference flags. The patch also makes LaMa's view-inpaint resolution configurable (`--inpaint-size`, default 512): upstream hardcodes 1024², which OOMs a 16 GB GPU here.
+- **VRAM:** verified end-to-end here with `--uv-size 512` on the RX 6800 (16 GB). Upstream's 1024 default OOMs in LaMa's UV-atlas inpainting on this card, so the runner defaults to 512; raise `--uv-size` only on a larger GPU. The 30-step run takes about 10 minutes including model loading and CPU text encoding.
+- The upstream repository has no LICENSE file; the released checkpoint weights are [CC BY-NC 4.0](https://huggingface.co/32V/MatLat) (non-commercial).
 
 ### AniGen image to rigged mesh
 
