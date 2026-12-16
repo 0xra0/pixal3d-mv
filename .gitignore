@@ -117,3 +117,6 @@ dev/motion2mixamo/
 
 # Infinigen pinned source and Python 3.11 uv venv
 /dev/infinigen/
+
+# SpatialGen pinned source, venv, checkpoints and test set
+/dev/spatialgen/

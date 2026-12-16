@@ -82,6 +82,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [GarmentParticles generation](#garmentparticles-generation) | `ComfyUI/output/GarmentParticles/<name>/` (particle PLY, sewing patterns, renders and report) |
 | [MatLat PBR texture generation](#matlat-pbr-texture-generation) | `ComfyUI/output/MatLat/<name>/` (PBR-textured GLB, texture strips and report) |
 | [Infinigen procedural assets](#infinigen-procedural-assets) | `ComfyUI/output/Infinigen/<name>/` (procedural PBR GLB, optional baked OBJ and report) |
+| [SpatialGen scene generation](#spatialgen-scene-generation) | `ComfyUI/output/SpatialGen/<name>/` (multi-view scene point clouds, render grids and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -487,6 +488,22 @@ Append any of Infinigen's generators (`chair_rand`, `lamp_rand`, `room_livingroo
 - Setup pins [source 3a33ea7](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80) into `dev/infinigen` and installs it into an isolated Python 3.11 `uv` venv (`bpy` 4.2 and `procfunc` come from the pinned project). `PA_INFINIGEN_ROOT` overrides the root.
 - `infinigen_export_glb.py` imports the baked OBJ with Blender (trimesh drops the baked material maps) and exports a GLB. Blender may segfault on interpreter teardown, so the helper exits deliberately after writing the file. `--threads` sets Blender's CPU thread count.
 - Infinigen V2 is a preview release; object meshes are dense (a sofa is ~1 M faces and its GLB ~90 MB). Decimate before game use if needed. The upstream code is [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/main/LICENSE).
+
+### SpatialGen scene generation
+
+[SpatialGen](https://github.com/manycore-research/SpatialGen) (3DV 2026) generates a 3D indoor scene from a semantic layout, conditioned on a reference image (i2s) or a text description via FLUX-ControlNet (t2s). The runner stages a scene from the released test set, invokes the pinned upstream multi-view diffusion and publishes its per-room point clouds and render grids.
+
+```bash
+./setup_spatialgen.sh
+$P pa.py spatialgen room_01 --scene scene_00000 --seed 2025
+$P pa.py spatialgen styled_01 --mode t2s --prompt "a bright modern living room" --steps 20
+```
+
+Output goes to `ComfyUI/output/SpatialGen/<name>/`: `validation/<tag>/<infer_tag>/val/<room>/` with `inference_results.npz`, generated `*.ply` point clouds and preview PNGs, plus `run.json`. Use a fresh name for each run; the runner refuses to overwrite an existing folder.
+
+- Setup pins [source 677c116](https://github.com/manycore-research/SpatialGen/tree/677c1168b359b00ae4a64a58783bc71048aabcdd) into `dev/spatialgen`, installs the pure-Python dependencies into an isolated venv and downloads the [SpatialGen-1.0 weights](https://huggingface.co/manycore-research/SpatialGen-1.0) (~3 GB) and the [SpatialGen test set](https://huggingface.co/datasets/manycore-research/SpatialGen-Testset) (~1.3 GB, 48 rooms). `PA_SPATIALGEN_ROOT` overrides the root; `PA_SPATIALGEN_SKIP_WEIGHTS=1` and `PA_SPATIALGEN_SKIP_DATA=1` skip the downloads.
+- **GPU limitation:** inference requires an NVIDIA GPU. `pytorch3d`, `xformers` and the CUDA `diff-gaussian-rasterization` extension used by Sparse-RaDeGS cannot be built on the ROCm host here, so only staging, argument handling and output collection are verified locally; no scene was generated. Install those CUDA extensions on an NVIDIA machine before running a real job. `--mode t2s` additionally needs FLUX.1-dev and the FLUX.1-Wireframe ControlNet LoRA, downloaded on first use.
+- The weights are derived from SD 2.1 ([CreativeML Open RAIL++-M](https://github.com/Stability-AI/stablediffusion/blob/main/LICENSE-MODEL)) and the wireframe LoRA is [FLUX.1-dev Non-Commercial](https://github.com/black-forest-labs/flux/blob/main/model_licenses/LICENSE-FLUX1-dev); the upstream repository is [MIT licensed](https://github.com/manycore-research/SpatialGen/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 
