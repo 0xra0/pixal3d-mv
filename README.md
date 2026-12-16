@@ -79,6 +79,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [Hunyuan3D-Part mesh decomposition](#hunyuan3d-part-mesh-decomposition) | `ComfyUI/output/Hunyuan3D-Part/<name>/` (P3-SAM segments and optional XPart reconstruction) |
 | [MeshAnythingV2 artist-style retopology](#meshanythingv2-artist-style-retopology) | `ComfyUI/output/MeshAnythingV2/<name>/` (low-poly GLB, OBJ and report) |
 | [garment-gen / SwiftTailor 3D garments](#garment-gen--swifttailor-3d-garments) | `ComfyUI/output/GarmentGen/<name>/` (garment GLB, OBJ, sewing patterns and report) |
+| [GarmentParticles generation](#garmentparticles-generation) | `ComfyUI/output/GarmentParticles/<name>/` (particle PLY, sewing patterns, renders and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -433,6 +434,24 @@ Output goes to `ComfyUI/output/GarmentGen/<name>/`: `<name>.glb`, `<name>.obj`, 
 - On a 16 GB Radeon RX 6800, the text test with `--text "a long-sleeve wool coat"` took about 2 minutes and produced 174,637 faces. See `output/GarmentGen/coat_text/` for the GLB, OBJ, sewing pattern, report and preview.
 - On this machine the system fontconfig needs a newer expat than Conda's copy exposes, so the runner preloads `/usr/lib/libexpat.so.1` for CairoSVG. PatternMaker uses its eager-attention fallback because the flash-attn varlen path fails to generate with Qwen2 on gfx1030. A visible AMD or NVIDIA GPU is required.
 - Upstream is [BSD-3-Clause-Clear](https://github.com/Qualcomm-AI-research/garment-gen/blob/main/LICENSE).
+
+### GarmentParticles generation
+
+[GarmentParticles](https://github.com/garment-particles/GarmentParticles) (SIGGRAPH 2026) generates a 3D garment as a particle cloud (PGF) and then reconstructs its sewing pattern (edge model). Output is a point cloud plus pattern data rather than a triangle mesh; use [garment-gen](#garment-gen--swifttailor-3d-garments) if you need a finished GLB.
+
+```bash
+./setup_garmentparticles.sh
+$P pa.py garmentparticles coat_particles --text "a long-sleeve wool coat" --samples 1 --steps 50
+$P pa.py garmentparticles coat_uncond --mode uncond --samples 1
+```
+
+Output goes to `ComfyUI/output/GarmentParticles/<name>/`: generated `pcd_*.ply` clouds (green = inside, red = outside), pattern serializations, `panel_data_*.npz`, preview PNGs, captions and `run.json`. Use a fresh name for each run.
+
+- Setup pins [source 328e973](https://github.com/garment-particles/GarmentParticles/tree/328e9735a46b7638cf6f0348a85c5a146b16cd69) and downloads the PGF-text and edge [DCP checkpoints](https://huggingface.co/georgeNakayama/GarmentParticles) (~23 GB) plus released captions, edge vectors and one particle shard (~2.4 GB) into `dev/garmentparticles`. `PA_GARMENTPARTICLES_ROOT` overrides the root; `PA_GP_SKIP_WEIGHTS=1` and `PA_GP_SKIP_DATA=1` skip the respective downloads.
+- The integration patches the dataset to synthesize a minimal conditioning spec and blank renders when the full GarmentCodeData-v2 set is absent, so text and unconditional sampling work without it. Supply real specs/renders with `--gcd-dir` to evaluate against ground truth. Image and sketch conditioning still need the corresponding GCDv2 or line-art datasets and the upstream image/sketch checkpoints.
+- `--text` overrides the dataset caption; otherwise the released caption for each sample is used. `--samples` limits how many garments are generated, `--steps` controls diffusion steps, `--backend` selects torch or flash-attn attention, `--dtype` sets the autocast dtype (fp16 by default) and `--tokens` reduces point-cloud tokens for smoke tests. `--naive-attn` switches to a pure-PyTorch varlen attention implementation.
+- **GPU limitation:** on the gfx1030 Radeon used here the released checkpoints produce non-finite particle clouds, and the runner rejects them rather than publishing invalid samples. Installation, model loading, dataset preparation and both diffusion stages were verified locally; generating usable garments currently needs an NVIDIA GPU. Use a newer ROCm flash-attn/ckpt combination if retrying on AMD.
+- The CUDA Earth Mover's Distance extension is only used by the interactive editing server, so it is not built here. Upstream is [MIT licensed](https://github.com/garment-particles/GarmentParticles/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 

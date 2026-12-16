@@ -108,3 +108,6 @@ dev/motion2mixamo/
 
 # garment-gen pinned source, GarmentCode, venv and downloaded checkpoints
 /dev/garmentgen/
+
+# GarmentParticles pinned source, venv and downloaded checkpoints/data
+/dev/garmentparticles/

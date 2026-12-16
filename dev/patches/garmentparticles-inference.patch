@@ -1,0 +1,294 @@
+diff --git a/src/datasets/garment_edge_dataset.py b/src/datasets/garment_edge_dataset.py
+index 5458b23..80342ad 100644
+--- a/src/datasets/garment_edge_dataset.py
++++ b/src/datasets/garment_edge_dataset.py
+@@ -341,10 +341,19 @@ class GarmentEdgeDataset(Dataset):
+         transformation_file = self.transformation_files[idx]
+         garment_name = particle_file.split("/")[-2]
+         spec_file = self.gcd_specs[garment_name]
+-        with open(spec_file, "r") as f:
+-            spec = json.load(f)
+-        stitches = spec["pattern"]["stitches"]
+-        panel_dict = spec["pattern"]["panels"]
++        if os.path.exists(spec_file):
++            with open(spec_file, "r") as f:
++                spec = json.load(f)
++            stitches = spec["pattern"]["stitches"]
++            panel_dict = spec["pattern"]["panels"]
++        else:
++            with h5py.File(self.particle_files[idx], "r") as h5:
++                names = sorted(set(list(h5["front"].keys()) + list(h5["back"].keys())))
++            edge_data = np.load(self.edge_files[idx])
++            panel_dict = {name: {"translation": [0, 0, 0],
++                                 "edges": [{"label": "null"}] * len(edge_data[name])}
++                          for name in names if name in edge_data.files}
++            stitches = []
+         with open(transformation_file, "r") as f:
+             transformations = json.load(f)
+         particle_data = h5py.File(particle_file, 'r')
+@@ -613,7 +622,8 @@ class GarmentEdgeDataset(Dataset):
+             panel_data["gt_translations"] = gt_panel_translations
+             panel_data["gt_rotations"] = gt_panel_rotations
+         if spec_path is not None:
+-            gt_patterns = [NNSewingPattern(path) for path in spec_path]
++            gt_patterns = [NNSewingPattern(path) for path in spec_path
++                           if path and os.path.exists(path)]
+         else:
+             gt_patterns = []
+         return imgs, pts, panel_data, [], patterns, gt_patterns
+diff --git a/src/datasets/garment_edge_dataset_w_gcdv2_img_text.py b/src/datasets/garment_edge_dataset_w_gcdv2_img_text.py
+index 1b0c3e3..8bac7b2 100644
+--- a/src/datasets/garment_edge_dataset_w_gcdv2_img_text.py
++++ b/src/datasets/garment_edge_dataset_w_gcdv2_img_text.py
+@@ -113,7 +113,8 @@ class GarmentEdgeDatasetWithGCDV2Image(GarmentEdgeDataset):
+                 img_paths = [img_paths[0]]
+             else:
+                 img_paths = [random.choice(img_paths)]
+-        imgs = [Image.open(img_path) for img_path in img_paths]
++        imgs = [Image.open(img_path) if os.path.exists(img_path) else Image.new("RGB", (224, 224))
++                for img_path in img_paths]
+         encodings = [self.image_processor(img, return_tensors="pt") for img in imgs]
+         img_tokens = []
+         for encoding in encodings:
+@@ -126,7 +127,7 @@ class GarmentEdgeDatasetWithGCDV2Image(GarmentEdgeDataset):
+         caption_list = self.caption_dict[name]
+         if not self.use_all_captions:
+             caption_list = random.sample(caption_list, random.randint(1, len(caption_list)))
+-        caption = ", ".join(caption_list)
++        caption = os.environ.get("PA_GP_PROMPT") or ", ".join(caption_list)
+         if random.random() < self.text_drop_prob:
+             caption = ""
+         encoding = self.text_tokenizer(caption, max_length=self.text_max_length, padding="max_length", truncation=True, return_tensors="pt")
+@@ -160,9 +161,9 @@ class GarmentEdgeDatasetWithGCDV2Image(GarmentEdgeDataset):
+         image_conds = []
+         for paths in image_path:
+             paths = paths.split(":")
+-            imgs = [np.array(Image.open(path)) for path in paths]
+-            imgs = np.concatenate(imgs, axis=1)
+-            image_conds.append(Image.fromarray(imgs))
++            imgs = [np.array(Image.open(path)) for path in paths if os.path.exists(path)]
++            image_conds.append(Image.fromarray(
++                np.concatenate(imgs, axis=1) if imgs else np.zeros((224, 224, 3), dtype=np.uint8)))
+         N = text_tokens.shape[0]
+         captions = []
+         for i in range(N):
+diff --git a/src/inference/infer_twostage.py b/src/inference/infer_twostage.py
+index 5d11820..be378bb 100644
+--- a/src/inference/infer_twostage.py
++++ b/src/inference/infer_twostage.py
+@@ -421,7 +421,7 @@ def do_sampling(cfg: DictConfig):
+ 
+         model_fn = model.forward_with_mask
+         
+-        with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
++        with torch.amp.autocast(device_type="cuda", dtype=getattr(torch, os.environ.get("PA_GP_AUTOCAST", "bfloat16"))):
+             samples = sample_fn(z, model_fn, **first_stage_data_dict)
+ 
+         
+@@ -430,7 +430,7 @@ def do_sampling(cfg: DictConfig):
+ 
+         data_dict = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in data_dict.items()}
+         edge_z = torch.randn_like(data_dict["input"]).to(device)
+-        with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
++        with torch.amp.autocast(device_type="cuda", dtype=getattr(torch, os.environ.get("PA_GP_AUTOCAST", "bfloat16"))):
+             samples = sample_fn(edge_z, edge_model.forward, **data_dict)
+         stage2_end = time.perf_counter()
+         
+diff --git a/src/models/lightningdit_edge_model_varlen.py b/src/models/lightningdit_edge_model_varlen.py
+index 5d1ae11..413e522 100644
+--- a/src/models/lightningdit_edge_model_varlen.py
++++ b/src/models/lightningdit_edge_model_varlen.py
+@@ -4,7 +4,32 @@ Uses flash_attn_varlen kernels to skip padded context tokens.
+ All operations stay in flat (B*N, D) format to avoid reshaping overhead.
+ """
+ 
++import os
++
+ import torch
++
++_ATTN_DTYPE = getattr(torch, os.environ.get("PA_GP_ATTN_DTYPE", "bfloat16"))
++
++def _naive_varlen(q, k, v, cu_q, cu_k=None, causal=False):
++    """Pure-PyTorch varlen attention for GPUs without a working varlen kernel."""
++    cu_q = torch.as_tensor(cu_q).cpu().tolist()
++    cu_k = torch.as_tensor(cu_k if cu_k is not None else cu_q).cpu().tolist()
++    out = torch.empty_like(q)
++    scale = q.shape[-1] ** -0.5
++    for b in range(len(cu_q) - 1):
++        qs, qe = int(cu_q[b]), int(cu_q[b + 1])
++        ks, ke = int(cu_k[b]), int(cu_k[b + 1])
++        for start in range(qs, qe, 512):
++            end = min(start + 512, qe)
++            scores = torch.einsum('nhd,mhd->hnm', q[start:end].float(), k[ks:ke].float()) * scale
++            if causal:
++                mask = torch.ones(scores.shape[-2], scores.shape[-1], device=scores.device,
++                                  dtype=torch.bool).triu(1 + start - ks)
++                scores = scores.masked_fill(mask, float('-inf'))
++            probs = scores.softmax(-1)
++            out[start:end] = torch.einsum('hnm,mhd->nhd', probs, v[ks:ke].float()).to(q.dtype)
++    return out
++
+ import torch.nn as nn
+ import torch.nn.functional as F
+ from torch.distributed._composable.fsdp import fully_shard, MixedPrecisionPolicy
+@@ -54,16 +79,19 @@ class AttentionVarlenRope(nn.Module):
+             if rope_cos is not None:
+                 q = _apply_rotary_emb(q, rope_cos, rope_sin)
+                 k = _apply_rotary_emb(k, rope_cos, rope_sin)
+-            qkv = torch.stack([q, k, v], dim=1).to(torch.bfloat16)
++            qkv = torch.stack([q, k, v], dim=1).to(_ATTN_DTYPE)
+         elif rope_cos is not None:
+             q, k, v = qkv.unbind(1)
+             q = _apply_rotary_emb(q, rope_cos, rope_sin)
+             k = _apply_rotary_emb(k, rope_cos, rope_sin)
+             qkv = torch.stack([q, k, v], dim=1).contiguous()
+         dropout = self.attn_drop.p if self.training else 0.
+-        out = flash_attn_varlen_qkvpacked_func(
+-            qkv, cu_seqlens=cu_lens, max_seqlen=max_len, dropout_p=dropout
+-        )
++        if os.environ.get("PA_GP_NAIVE_ATTN") == "1":
++            q, k, v = qkv.unbind(1)
++            out = _naive_varlen(q, k, v, cu_lens)
++        else:
++            out = flash_attn_varlen_qkvpacked_func(
++                qkv, cu_seqlens=cu_lens, max_seqlen=max_len, dropout_p=dropout)
+         out = out.reshape(N, -1)
+         out = self.proj(out)
+         out = self.proj_drop(out)
+@@ -98,18 +126,19 @@ class CrossAttentionVarlenRope(nn.Module):
+             q = self.q_norm(q)
+             k, v = kv.unbind(1)
+             k = self.k_norm(k)
+-            kv = torch.stack([k, v], dim=1).to(torch.bfloat16)
++            kv = torch.stack([k, v], dim=1).to(_ATTN_DTYPE)
+             if rope_cos is not None:
+                 q = _apply_rotary_emb(q, rope_cos, rope_sin)
+-            q = q.to(torch.bfloat16)
++            q = q.to(_ATTN_DTYPE)
+         elif rope_cos is not None:
+             q = _apply_rotary_emb(q, rope_cos, rope_sin)
+-        out = flash_attn_varlen_kvpacked_func(
+-            q, kv,
+-            cu_seqlens_q=cu_q_lens, cu_seqlens_k=cu_kv_lens,
+-            max_seqlen_q=max_q_len, max_seqlen_k=max_kv_len,
+-            dropout_p=dropout,
+-        )
++        if os.environ.get("PA_GP_NAIVE_ATTN") == "1":
++            k, v = kv.unbind(1)
++            out = _naive_varlen(q, k, v, cu_q_lens, cu_kv_lens)
++        else:
++            out = flash_attn_varlen_kvpacked_func(
++                q, kv, cu_seqlens_q=cu_q_lens, cu_seqlens_k=cu_kv_lens,
++                max_seqlen_q=max_q_len, max_seqlen_k=max_kv_len, dropout_p=dropout)
+         out = out.reshape(N, -1)
+         out = self.proj(out)
+         out = self.proj_drop(out)
+diff --git a/src/models/sparse_lightningdit_v3_cross_attn_varlen.py b/src/models/sparse_lightningdit_v3_cross_attn_varlen.py
+index 403b391..8c2288e 100644
+--- a/src/models/sparse_lightningdit_v3_cross_attn_varlen.py
++++ b/src/models/sparse_lightningdit_v3_cross_attn_varlen.py
+@@ -14,6 +14,29 @@ import math
+ import numpy as np
+ 
+ import torch
++
++_ATTN_DTYPE = getattr(torch, os.environ.get("PA_GP_ATTN_DTYPE", "bfloat16"))
++
++def _naive_varlen(q, k, v, cu_q, cu_k=None, causal=False):
++    """Pure-PyTorch varlen attention for GPUs without a working varlen kernel."""
++    cu_q = torch.as_tensor(cu_q).cpu().tolist()
++    cu_k = torch.as_tensor(cu_k if cu_k is not None else cu_q).cpu().tolist()
++    out = torch.empty_like(q)
++    scale = q.shape[-1] ** -0.5
++    for b in range(len(cu_q) - 1):
++        qs, qe = int(cu_q[b]), int(cu_q[b + 1])
++        ks, ke = int(cu_k[b]), int(cu_k[b + 1])
++        for start in range(qs, qe, 512):
++            end = min(start + 512, qe)
++            scores = torch.einsum('nhd,mhd->hnm', q[start:end].float(), k[ks:ke].float()) * scale
++            if causal:
++                mask = torch.ones(scores.shape[-2], scores.shape[-1], device=scores.device,
++                                  dtype=torch.bool).triu(1 + start - ks)
++                scores = scores.masked_fill(mask, float('-inf'))
++            probs = scores.softmax(-1)
++            out[start:end] = torch.einsum('hnm,mhd->nhd', probs, v[ks:ke].float()).to(q.dtype)
++    return out
++
+ import torch.nn as nn
+ import torch.nn.functional as F
+ from torch.distributed._composable.fsdp import fully_shard, MixedPrecisionPolicy
+@@ -59,14 +82,13 @@ def attention_flashattn_qkvpacked_varlen(qkv, cu_lens=None, max_len=None, dropou
+     # return: (N, H, D)
+ 
+ 
+-    out = flash_attn_varlen_qkvpacked_func(
+-        qkv,
+-        cu_seqlens=cu_lens,
+-        max_seqlen=max_len,
+-        dropout_p=dropout,
+-        causal=causal,
+-        window_size=window_size,
+-    )
++    if os.environ.get("PA_GP_NAIVE_ATTN") == "1":
++        q, k, v = qkv.unbind(1)
++        out = _naive_varlen(q, k, v, cu_lens, causal=causal)
++    else:
++        out = flash_attn_varlen_qkvpacked_func(
++            qkv, cu_seqlens=cu_lens, max_seqlen=max_len,
++            dropout_p=dropout, causal=causal, window_size=window_size)
+ 
+     return out
+ 
+@@ -78,16 +100,14 @@ def attention_flashattn_kvpacked_varlen(kv, q, cu_q_lens=None, max_q_len=None, c
+     # return: (N, H, D)
+     
+     # call varlen_func
+-    out = flash_attn_varlen_kvpacked_func(
+-        q, kv,
+-        cu_seqlens_q=cu_q_lens,
+-        cu_seqlens_k=cu_kv_lens,
+-        max_seqlen_q=max_q_len,
+-        max_seqlen_k=max_kv_len,
+-        dropout_p=dropout,
+-        causal=causal,
+-        window_size=window_size,
+-    )
++    if os.environ.get("PA_GP_NAIVE_ATTN") == "1":
++        k, v = kv.unbind(1)
++        out = _naive_varlen(q, k, v, cu_q_lens, cu_kv_lens, causal=causal)
++    else:
++        out = flash_attn_varlen_kvpacked_func(
++            q, kv, cu_seqlens_q=cu_q_lens, cu_seqlens_k=cu_kv_lens,
++            max_seqlen_q=max_q_len, max_seqlen_k=max_kv_len,
++            dropout_p=dropout, causal=causal, window_size=window_size)
+ 
+     return out
+ 
+@@ -170,7 +190,7 @@ class AttentionVarlen(nn.Module):
+             q, k, v = qkv.chunk(3, dim=1)
+             q = self.q_norm(q)
+             k = self.k_norm(k)
+-            qkv = torch.cat([q, k, v], dim=1).to(torch.bfloat16)
++            qkv = torch.cat([q, k, v], dim=1).to(_ATTN_DTYPE)
+         x = attention_flashattn_qkvpacked_varlen(qkv, cu_lens=cu_lens, max_len=max_len, dropout=dropout, causal=causal)
+         x = x.reshape(N, -1)
+         x = self.proj(x)
+@@ -230,8 +250,8 @@ class CrossAttentionVarlen(nn.Module):
+             q = self.q_norm(q)
+             k, v = kv.chunk(2, dim=1)
+             k = self.k_norm(k)
+-            kv = torch.cat([k, v], dim=1).to(torch.bfloat16)
+-            q = q.to(torch.bfloat16)
++            kv = torch.cat([k, v], dim=1).to(_ATTN_DTYPE)
++            q = q.to(_ATTN_DTYPE)
+         x = attention_flashattn_kvpacked_varlen(kv, q, cu_q_lens=cu_input_lens, max_q_len=max_input_len, cu_kv_lens=cu_ctx_lens, max_kv_len=max_ctx_len, dropout=dropout, causal=causal)
+         x = x.reshape(N, -1)
+         x = self.proj(x)
+@@ -367,6 +387,7 @@ class SparseLightningDiTV3CrossAttnVarlen(nn.Module):
+         self.depth = depth
+         self.hidden_size = hidden_size
+         self.use_checkpoint = use_checkpoint
++        self.block_type = kwargs.get("block_type", "v1")
+         self.x_embedder_proj = nn.Linear(in_channels, hidden_size, bias=True)
+         self.t_embedder = TimestepEmbedder(hidden_size)
+         self.text_encoder = CLIPTextModel.from_pretrained(text_encoder_name)
