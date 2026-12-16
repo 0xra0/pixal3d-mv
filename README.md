@@ -81,6 +81,7 @@ $P pa.py all    lantern  "text:an iron oil lantern with a glass body"  "an iron 
 | [garment-gen / SwiftTailor 3D garments](#garment-gen--swifttailor-3d-garments) | `ComfyUI/output/GarmentGen/<name>/` (garment GLB, OBJ, sewing patterns and report) |
 | [GarmentParticles generation](#garmentparticles-generation) | `ComfyUI/output/GarmentParticles/<name>/` (particle PLY, sewing patterns, renders and report) |
 | [MatLat PBR texture generation](#matlat-pbr-texture-generation) | `ComfyUI/output/MatLat/<name>/` (PBR-textured GLB, texture strips and report) |
+| [Infinigen procedural assets](#infinigen-procedural-assets) | `ComfyUI/output/Infinigen/<name>/` (procedural PBR GLB, optional baked OBJ and report) |
 | [AniGen image to rigged mesh](#anigen-image-to-rigged-mesh) | `ComfyUI/output/Anigen/<name>/` (rigged GLB and skeleton preview) |
 | [R-DMesh video-guided 4D mesh](#r-dmesh-video-guided-4d-mesh) | `ComfyUI/output/RDMesh/<name>/` (animated GLB and report) |
 | [Animate a SkinTokens humanoid](#animate-a-skintokens-humanoid) | `/mnt/ssd/ComfyUI/output/Retarget/<name>/run_*/` (animated GLB and Blender scene) |
@@ -470,6 +471,22 @@ Output goes to `ComfyUI/output/MatLat/<name>/`: a stable `<name>.glb` plus the u
 - The patch makes CV-CUDA optional with an OpenCV inpaint fallback for UV padding (CV-CUDA is NVIDIA-only), keeps the three SD3.5 text encoders on the CPU by default so the diffusion transformer fits in 16-20 GB of VRAM (`--gpu-text` restores GPU encoding), and adds a pure-PyTorch sparse-attention reference path (`--ref-attn`). The Triton kernel and nvdiffrast were both verified working on the RX 6800 here; `--steps`, `--guidance`, `--seed`, `--precision`, `--negative`, `--uv-size` and `--keep-strips` map to the upstream inference flags. The patch also makes LaMa's view-inpaint resolution configurable (`--inpaint-size`, default 512): upstream hardcodes 1024², which OOMs a 16 GB GPU here.
 - **VRAM:** verified end-to-end here with `--uv-size 512` on the RX 6800 (16 GB). Upstream's 1024 default OOMs in LaMa's UV-atlas inpainting on this card, so the runner defaults to 512; raise `--uv-size` only on a larger GPU. The 30-step run takes about 10 minutes including model loading and CPU text encoding.
 - The upstream repository has no LICENSE file; the released checkpoint weights are [CC BY-NC 4.0](https://huggingface.co/32V/MatLat) (non-commercial).
+
+### Infinigen procedural assets
+
+[Infinigen 2.0](https://github.com/princeton-vl/infinigen) (Princeton VL) composes procedural generators into arbitrary objects, materials and rooms. The runner executes a generator chain with a seed, exports the meshes with Infinigen's baked-texture OBJ exporter and converts them to a PBR GLB. No GPU or downloaded weights are needed — generation is CPU-only Blender.
+
+```bash
+./setup_infinigen.sh
+$P pa.py infinigen sofa_01 sofa_rand --seed 0
+$P pa.py infinigen bricks_01 bricks_rand material_sphere --seed 7 --keep-obj
+```
+
+Append any of Infinigen's generators (`chair_rand`, `lamp_rand`, `room_livingroom_rand`, …); `export_obj` is added automatically when the chain has no exporter. Output goes to `ComfyUI/output/Infinigen/<name>/`: `<name>.glb` plus `run.json`, with the baked OBJ/MTL/textures and upstream `metadata.json` when `--keep-obj` is set. Use a fresh name for each run; the runner refuses to overwrite an existing folder and validates every GLB before publishing.
+
+- Setup pins [source 3a33ea7](https://github.com/princeton-vl/infinigen/tree/3a33ea7191a9cece395eb572ee6136643b3c2a80) into `dev/infinigen` and installs it into an isolated Python 3.11 `uv` venv (`bpy` 4.2 and `procfunc` come from the pinned project). `PA_INFINIGEN_ROOT` overrides the root.
+- `infinigen_export_glb.py` imports the baked OBJ with Blender (trimesh drops the baked material maps) and exports a GLB. Blender may segfault on interpreter teardown, so the helper exits deliberately after writing the file. `--threads` sets Blender's CPU thread count.
+- Infinigen V2 is a preview release; object meshes are dense (a sofa is ~1 M faces and its GLB ~90 MB). Decimate before game use if needed. The upstream code is [BSD-3-Clause](https://github.com/princeton-vl/infinigen/blob/main/LICENSE).
 
 ### AniGen image to rigged mesh
 

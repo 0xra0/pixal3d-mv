@@ -114,3 +114,6 @@ dev/motion2mixamo/
 
 # MatLat pinned source, venv and downloaded checkpoints/SD3.5 components
 /dev/matlat/
+
+# Infinigen pinned source and Python 3.11 uv venv
+/dev/infinigen/
