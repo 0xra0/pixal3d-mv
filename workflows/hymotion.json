@@ -1,0 +1,29 @@
+{
+  "1": {"class_type": "HYMotionLoadNetwork", "inputs": {
+    "model_name": "HY-Motion-1.0-Lite"
+  }},
+  "2": {"class_type": "HYMotionLoadLLMGGUF", "inputs": {
+    "gguf_file": "Qwen3-8B-Q4_K_M.gguf",
+    "device_strategy": "cpu"
+  }},
+  "3": {"class_type": "HYMotionEncodeText", "inputs": {
+    "llm": ["2", 0],
+    "text": "A person is walking forward."
+  }},
+  "4": {"class_type": "HYMotionGenerate", "inputs": {
+    "network": ["1", 0], "conditioning": ["3", 0],
+    "duration": 3.0, "seed": 42, "cfg_scale": 5.0, "num_samples": 1
+  }},
+  "5": {"class_type": "HYMotionSaveNPZ", "inputs": {
+    "motion_data": ["4", 0], "output_dir": "hymotion_stage", "filename_prefix": "motion"
+  }},
+  "6": {"class_type": "HYMotionExportFBX", "inputs": {
+    "motion_data": ["4", 0], "output_dir": "hymotion_stage", "filename_prefix": "motion",
+    "custom_fbx_path": "", "yaw_offset": 0.0, "scale": 0.0
+  }},
+  "7": {"class_type": "HYMotionExportGLB", "inputs": {
+    "motion_data": ["4", 0], "target_glb_path": "3d/pa_hymotion_rig.glb",
+    "output_dir": "hymotion_stage", "filename_prefix": "motion",
+    "yaw_offset": 0.0, "scale": 0.0
+  }}
+}

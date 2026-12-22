@@ -10,6 +10,93 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
   pa.py mesh  <name> [seed] [--tries N] [mesh flags]     4 views -> original GLB + automatic production GameAssets/<name>/
                                                         (refuses a server without strict real NAF; scores each GLB
                                                         against the views; --tries N rerolls failing GLBs, keeps the best)
+  pa.py retarget <name> <rig.glb> <motion.bvh>        Mixamo humanoid + FloodDiffusion2 or Kimodo SOMA -> GLB and
+                                                        Blender scene in output/Retarget/<name>/ (requires Blender)
+  pa.py flooddiffusion2 <name> "<motion>" ["<next motion>" ...] [--frames N] [--seed N] [--rig rig.glb]
+                                                        Text -> BVH, MP4 and NPZ in output/FloodDiffusion2/<name>/
+                                                        (standalone, run setup_flooddiffusion2.sh once first)
+  pa.py hymotion <name> "<motion>" [--rig mixamo.glb] [--model lite|standard] [--duration N] [--seed N]
+                                                        Tencent HY-Motion 1.0 text -> 3D motion in output/HYMotion/<name>/
+                                                        (NPZ + FBX, animated GLB with --rig; run setup_hymotion.sh once first)
+  pa.py kimodo <name> ["<motion>"] [--constraints FILE] [--duration N] [--seed N] [--bvh] [--rig character.glb]
+                                                        NVIDIA Kimodo text and/or constraints -> output/Kimodo/<name>/
+                                                        (NPZ + BVH/CSV; run setup_kimodo.sh once first)
+  pa.py hunyuanpart <name> <mesh.glb|obj|ply|stl> [--points N] [--prompts N] [--prompt-bs N] [--xpart]
+                                                        P3-SAM segmentation and optional XPart reconstruction
+                                                        in ComfyUI/output/Hunyuan3D-Part/<name>/ (setup_hunyuanpart.sh)
+  pa.py meshanythingv2 <name> <dense.glb|obj|ply|stl> [--mc] [--mc-level 7|8] [--seed N] [--sampling]
+                                                        Dense mesh -> artist-style low-poly GLB in
+                                                        ComfyUI/output/MeshAnythingV2/<name>/
+                                                        (standalone, run setup_meshanythingv2.sh once first)
+  pa.py garmentgen <name> [--image front.png] [--text "..."] [--precision bf16|fp16|fp32] [--resolution N]
+                                                        SwiftTailor text/image -> sewing pattern -> garment GLB in
+                                                        ComfyUI/output/GarmentGen/<name>/
+                                                        (standalone, run setup_garmentgen.sh once first)
+  pa.py garmentparticles <name> [--text "..."] [--mode text|uncond] [--samples N] [--steps N]
+                                                        GarmentParticles text/uncond -> 3D particle clouds and
+                                                        sewing patterns in ComfyUI/output/GarmentParticles/<name>/
+                                                        (standalone, run setup_garmentparticles.sh once first)
+  pa.py matlat <name> <mesh.glb|obj> --prompt "..." [--steps N] [--guidance F] [--seed N]
+                                                        MatLat mesh + text -> PBR-textured GLB in
+                                                        ComfyUI/output/MatLat/<name>/
+                                                        (standalone, run setup_matlat.sh once first)
+  pa.py infinigen <name> <generator> [generator ...] [--seed N] [--threads N] [--keep-obj]
+                                                        Infinigen generator chain + seed -> procedural PBR GLB in
+                                                        ComfyUI/output/Infinigen/<name>/
+                                                        (standalone, run setup_infinigen.sh once first)
+  pa.py spatialgen <name> [--scene scene_00000] [--mode i2s|t2s] [--prompt "..."] [--seed N]
+                                                        SpatialGen layout + image/text -> multi-view scene point clouds in
+                                                        ComfyUI/output/SpatialGen/<name>/ (run setup_spatialgen.sh once first)
+  pa.py cuacd <name> <mesh.glb> [--threshold 0.05] [--preprocess auto|on|off] [--parts]
+                                                        cuacd mesh -> convex collision GLB in
+                                                        ComfyUI/output/CuACD/<name>/ (run setup_cuacd.sh once first; NVIDIA GPU)
+  pa.py meshopt <name> <mesh.glb> [--compress] [--simplify R] [--precision N] [--no-quantize]
+                                                        meshoptimizer/gltfpack GLB -> optimized GLB in
+                                                        ComfyUI/output/MeshOptimizer/<name>/ (run setup_meshoptimizer.sh once first)
+  pa.py gltfval <name> <asset.glb|gltf> [--max-issues N] [--ignore CODE] [--fail-on none|error|warning|info|hint]
+                                                        Khronos glTF-Validator -> JSON validation report in
+                                                        ComfyUI/output/glTFValidator/<name>/ (run setup_gltfvalidator.sh once first)
+  pa.py motionbricks <name> [--model soma|unitree_g1] [--segments N] [--clip FILE] [--targets T1,T2,...]
+                                                        motionbricks (ONNX/AMD PR#4) -> NPZ + BVH motion clips in
+                                                        ComfyUI/output/MotionBricks/<name>/ (run setup_motionbricks.sh once first)
+  pa.py anigen <name> <image.png> [--ss-flow DIR] [--slat-flow DIR] [--seed N] [--joints-density N]
+                                                        AniGen single image -> rigged GLB + skeleton in
+                                                        ComfyUI/output/Anigen/<name>/ (run setup_anigen.sh)
+  pa.py rdmesh <name> <mesh.glb|fbx> <video.mp4> [--num-traj N] [--seed N]
+                                                        Tencent Hunyuan R-DMesh video-guided 4D mesh -> ComfyUI/output/RDMesh/<name>/
+                                                        (animated GLB, run setup_rdmesh.sh once first)
+  pa.py worldsculpt <name> <scene_dir> [--instances obj01,obj02] [--prepare-only] [--max-views N]
+                                                        Calibrated scene + masks + boxes -> output/3D/<name>_worldsculpt.glb
+                                                        (standalone geometry, run setup_worldsculpt.sh once first)
+  pa.py sprint3d <name> <rgba.png> [--resolution 1024|1536] [--seed N] [--geometry-only]
+                                                        One cutout -> vertex-colored output/3D/<name>_sprint3d.glb
+                                                        (standalone, run setup_sprint3d.sh once first)
+  pa.py autoremesher <name> [mesh.glb] [--target-quads N] [--require-watertight]
+                                                        Quad-dominant OBJ + triangulated GLB + topology report
+                                                        (CPU, run setup_autoremesher.sh once first)
+  pa.py curiomesh <name> [mesh.glb] [--faces N] [--mode auto|balanced|organic|patch|dirty|texture] [--pure-quads]
+                                                        GLB -> all-quad low-poly output/3D/<name>_curio.glb + report
+                                                        (no Blender/server; run setup_curiomesh.sh once first)
+  pa.py pbrgen <name> <image.png> [--delight F] [--depth-contrast F] [--normal-strength F]
+                                                        [--roughness-base F] [--metalness-strength F] [--ao-strength F]
+                                                        One image -> 6 AI-free PBR maps -> output/PBRGen/<name>/
+                                                        (no weights/server; run setup_pbrgen.sh once first)
+  pa.py supratex <name> <mesh.glb> <rgba.png> [--pbr-dir DIR] [--texture-size N] [--seed N]
+                                                        Mesh + cutout -> PBR-textured output/3D/<name>_supratex.glb
+                                                        (2.1B completion only, no Qwen; run setup_supratex.sh once first)
+  pa.py lato2 <name> <mesh.glb|image.png> [--vert-num N] [--seed N] [--vflow-steps N] [--tflow-steps N]
+                                                        Mesh or image -> topology-aware output/3D/<name>_lato2.glb
+                                                        (V-Flow + T-Flow on gfx1030; run setup_lato2.sh once first)
+  pa.py motion2mixamo <name> <video|image> <rig.fbx> [--smplx FILE] [--device cuda] [--image]
+                                                        Single-person clip + Mixamo rig -> animated GLB in
+                                                        output/Motion2Mixamo/<name>/ (needs gated SMPL-X + Mixamo FBX)
+  pa.py meshaxiom <name> <image> [--face-budget N] [--seed N] [--background auto|alpha|keep|remove]
+                                                        One image -> output/3D/<name>_meshaxiom.glb
+                                                        [--miku] also bake a PBR GLB with MIKU (setup_miku.sh)
+                                                        (standalone, run setup_meshaxiom.sh once first)
+  pa.py watertight <name> [mesh.glb] [--preset default|pixel|pixel-2k] [--resolution N]
+                                                        WTiVo geometry only -> output/3D/<name>_watertight.glb
+                                                        (standalone ROCm, run setup_wtivo.sh once first)
   pa.py prep  <name> [mesh.glb] [faces]                 Blender headless: game-ready pass -> output/3D/<name>_lp.glb
                                                         (default: newest raw mesh, 40000 triangles, full repair)
                                                         flags: --repair off|light|full  --angle DEG  --unwrap keep|smart
@@ -79,7 +166,7 @@ ComfyUI must be running with --cache-none (launch_comfy_qwen.sh). See README.md.
                                                         [--repetition-penalty F] [--use-skeleton] [--bones NAME]
                                                         [--postprocess] [--style NAME] [--checkpoint NAME]
                                                         SkinTokens/TokenRig: character mesh -> predicted skeleton +
-                                                        skin weights -> rigged GLB; run setup_skintokens.sh once first,
+                                                        skin weights -> rigged GLB (no motion generated). Run setup_skintokens.sh once,
                                                         then restart ComfyUI. -> output/SkinTokens/<name>.glb
   pa.py hi3d  <name> [mesh.glb] [seed] [--resolution 512|1024|1536] [--steps N] [--cpu-offload] [--offline]
                                                         Hi3D v1.0 geometry refinement (hi3d-official/Hi3Dv1.0, CUDA-only
@@ -107,6 +194,7 @@ PA_MIN_VRAM_GB override the floors); PA_ALLOW_BILINEAR_NAF=1 accepts a server wi
 """
 import argparse, glob, json, os, random, shutil, subprocess, sys, time, urllib.error, urllib.request
 import signal
+import tempfile
 import threading
 from mesh_config import add_options, validate
 from asset_config import parse_asset
@@ -631,13 +719,278 @@ def run_asset_process(args, log, timeout):
 
 
 def newest_mesh(name):
-    """Newest raw Pixal3D GLB for <name> (skips the processed _lp, _game and _hi3d outputs)."""
+    """Newest raw GLB for <name> (skips the processed _lp, _game and _hi3d outputs)."""
     glbs = sorted((g for g in glob.glob(os.path.join(COMFY, "output", "3D", f"{name}_*.glb"))
-                   if not g.endswith(("_lp.glb", "_game.glb", "_repaired.glb", "_hi3d.glb")) and
+                   if not g.endswith(("_lp.glb", "_game.glb", "_repaired.glb", "_hi3d.glb", "_watertight.glb")) and
                    not os.path.exists(os.path.splitext(g)[0] + ".report.json")), key=os.path.getmtime)
     if not glbs:
         sys.exit(f"no ComfyUI/output/3D/{name}_*.glb - run mesh first or pass the GLB path")
     return glbs[-1]
+
+
+def sprint3d(name, image, resolution=1024, seed=0, geometry_only=False):
+    """Run Sprint3D in an isolated Comfy Python process without the server."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not 0 <= seed < 2**63:
+        sys.exit("--seed must be between 0 and 2^63 - 1")
+    root = os.environ.get("PA_SPRINT3D_ROOT", os.path.join(HERE, "dev", "sprint3d"))
+    src = os.path.join(root, "sprint3d", "src")
+    if not os.path.isfile(os.path.join(src, "sprint3d", "config.py")) or not os.path.isfile(
+            os.path.join(root, "students", "students.json")):
+        sys.exit("missing Sprint3D source or weights - run setup_sprint3d.sh first")
+
+    nodes = os.path.join(COMFY, "custom_nodes")
+    paths = [src, os.path.join(COMFY, ".runtime-deps"), COMFY, os.path.join(nodes, "ComfyUI-Trellis2-GGUF"),
+             os.path.join(nodes, "ComfyUI-Trellis2"), nodes, os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)), COMFY_DIR=COMFY,
+               PA_SPRINT3D_ROOT=root, HF_HUB_OFFLINE="1", MIOPEN_FIND_MODE="3",
+               ATTN_BACKEND="sdpa", SPARSE_ATTN_BACKEND="sdpa", TRELLIS2_REAL_NAF="1",
+               TRELLIS2_NAF_STRICT="1", PYTORCH_ALLOC_CONF="expandable_segments:False")
+    env.setdefault("TRELLIS2_NATTEN_IMPL", "rocm")
+    env.setdefault("OMP_NUM_THREADS", "6")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_sprint3d.glb")
+    print(f"  Sprint3D: {resolution}, seed {seed}", flush=True)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        glb = os.path.join(tmp, "mesh.glb")
+        args = [PY, "-u", os.path.join(HERE, "sprint3d_runner.py"), name, image, glb,
+                str(seed), str(resolution), "geometry" if geometry_only else "color"]
+        result = subprocess.run(args, env=env)
+        if result.returncode or not os.path.isfile(glb) or not os.path.getsize(glb):
+            sys.exit("Sprint3D failed - see the log above")
+        os.replace(glb, out)
+    print("  GLB:", out)
+    return out
+
+
+def curiomesh(name, glb=None, faces=8000, mode="auto", pure_quads=False):
+    """Retopologize a GLB into an all-quad low-poly mesh with CurioMesh TRIAD-Q."""
+    glb = glb or newest_mesh(name)
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    root = os.environ.get("PA_CURIOMESH_ROOT", os.path.join(HERE, "dev", "curiomesh"))
+    if not os.path.isfile(os.path.join(root, "triadq", "engine.py")):
+        sys.exit("missing CurioMesh source - run setup_curiomesh.sh first")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_curio.glb")
+    env = dict(os.environ, PA_CURIOMESH_ROOT=root, PYTHONPATH=root + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    args = [PY, "-u", os.path.join(HERE, "curiomesh_runner.py"), os.path.abspath(glb), out, str(faces), mode]
+    if pure_quads:
+        args.append("pure-quads")
+    print(f"  CurioMesh: {os.path.basename(glb)} -> {faces} faces, {mode} mode", flush=True)
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("CurioMesh failed - see the log above")
+    report = os.path.splitext(out)[0] + ".report.json"
+    if os.path.isfile(report):
+        print("  report:", report)
+    print("  GLB:", out)
+    return out
+
+
+def pbrgen(name, image, delight=0.0, depth_contrast=1.0, depth_smooth=1, invert_depth=False,
+           normal_strength=2.0, normal_blur=0, detail_mix=0.35, invert_normal_y=False,
+           roughness_base=0.5, roughness_contrast=1.2, invert_roughness=True,
+           metalness_threshold=0.65, metalness_strength=0.0, ao_strength=1.2, ao_radius=8):
+    """Generate six AI-free PBR maps from one image -> output/PBRGen/<name>/ (standalone)."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    root = os.environ.get("PA_PBRGEN_ROOT", os.path.join(HERE, "dev", "pbrgen"))
+    if not os.path.isfile(os.path.join(root, "pbr_material_node.py")):
+        sys.exit("missing PBR Material Generator source - run setup_pbrgen.sh first")
+    out = os.path.join(COMFY, "output", "PBRGen", name)
+    os.makedirs(out, exist_ok=True)
+    opts = dict(delight=float(delight), depth_contrast=float(depth_contrast), depth_smooth=int(depth_smooth),
+                invert_depth=bool(invert_depth), normal_strength=float(normal_strength), normal_blur=int(normal_blur),
+                detail_mix=float(detail_mix), invert_normal_y=bool(invert_normal_y),
+                roughness_base=float(roughness_base), roughness_contrast=float(roughness_contrast),
+                invert_roughness=bool(invert_roughness), metalness_threshold=float(metalness_threshold),
+                metalness_strength=float(metalness_strength), ao_strength=float(ao_strength), ao_radius=int(ao_radius))
+    env = dict(os.environ, PBRGEN_OPTS=json.dumps(opts))
+    args = [PY, "-u", os.path.join(HERE, "pbrgen_runner.py"), root, os.path.abspath(image), out]
+    print(f"  PBRGen: {os.path.basename(image)} -> output/PBRGen/{name}/", flush=True)
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(os.path.join(out, "pbrgen.json")):
+        sys.exit("PBRGen failed - see the log above")
+    print("  maps:", ", ".join(os.listdir(out)))
+    return out
+
+
+def supratex(name, glb, image, pbr_dir=None, texture_size=2048, seed=42):
+    """Run SUPRA-Tex texture completion on an existing mesh (no Qwen stage), standalone."""
+    if not os.path.isfile(glb):
+        sys.exit(f"no such mesh: {glb}")
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    root = os.environ.get("PA_SUPRATEX_ROOT", os.path.join(HERE, "dev", "supra"))
+    src = os.path.join(root, "comfy")
+    weights = os.path.join(root, "weights")
+    if not os.path.isfile(os.path.join(src, "supratex_nodes.py")) or not os.path.isfile(
+            os.path.join(weights, "completion", "config.json")):
+        sys.exit("missing SUPRA-Tex source or weights - run setup_supratex.sh first")
+    pbr_dir = pbr_dir or os.path.join(COMFY, "output", "PBRGen", name)
+    for map_name in ("base_color.png", "roughness.png", "metalness.png"):
+        if not os.path.isfile(os.path.join(pbr_dir, map_name)):
+            sys.exit(f"missing PBR map {pbr_dir}/{map_name} - run `pa.py pbrgen {name} {image}` first")
+    vae_root = os.path.join(COMFY, "models", "microsoft", "TRELLIS.2-4B", "ckpts")
+    if not os.path.isfile(os.path.join(vae_root, "shape_enc_next_dc_f16c32_fp16.safetensors")):
+        sys.exit(f"missing TRELLIS.2 VAEs at {vae_root}")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_supratex.glb")
+    if os.path.exists(out):
+        sys.exit(f"refusing to overwrite: {out}")
+
+    paths = [src, os.path.join(COMFY, ".runtime-deps"), COMFY,
+             os.path.join(COMFY, "custom_nodes"), os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)), COMFY_DIR=COMFY,
+               HF_HUB_OFFLINE="1", MIOPEN_FIND_MODE="3", ATTN_BACKEND="sdpa", SPARSE_ATTN_BACKEND="sdpa",
+               SUPRATEX_LOW_VRAM="1", PYTORCH_ALLOC_CONF="expandable_segments:False")
+    env.setdefault("OMP_NUM_THREADS", "6")
+    print(f"  SUPRA-Tex: {os.path.basename(glb)} + {os.path.basename(image)} -> {texture_size}px", flush=True)
+    args = [PY, "-u", os.path.join(HERE, "supra_runner.py"), os.path.abspath(glb), os.path.abspath(image),
+            os.path.abspath(pbr_dir), out, str(texture_size), str(seed), vae_root, weights]
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("SUPRA-Tex failed - see the log above")
+    print("  GLB:", out)
+    return out
+
+
+def lato2(name, mesh, vert_num=2000, seed=42, vflow_steps=24, tflow_steps=50):
+    """Run LATO.2 V-Flow + T-Flow mesh generation on the rig's ROCm GPU."""
+    if not os.path.isfile(mesh):
+        sys.exit(f"no such mesh: {mesh}")
+    root = os.environ.get("PA_LATO2_ROOT", os.path.join(HERE, "dev", "lato2"))
+    if not os.path.isfile(os.path.join(root, "scripts", "e2e_inference.py")) or not os.path.isfile(
+            os.path.join(root, "ckpt", "vflow.pt")):
+        sys.exit("missing LATO.2 source or checkpoints - run setup_lato2.sh first")
+    folder = os.path.join(COMFY, "output", "3D")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, f"{name}_lato2.glb")
+    if os.path.exists(out):
+        sys.exit(f"refusing to overwrite: {out}")
+
+    paths = [HERE, root, os.environ.get("PYTHONPATH")]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, paths)),
+               ROCM_HOME="/opt/rocm", PYTORCH_ROCM_ARCH="gfx1030",
+               EGL_PLATFORM="surfaceless", HF_HUB_OFFLINE="1",
+               SSL_CERT_FILE=os.environ.get("SSL_CERT_FILE", "/etc/ssl/certs/ca-certificates.crt"))
+    env.setdefault("OMP_NUM_THREADS", "6")
+    print(f"  LATO.2: {os.path.basename(mesh)} -> {vert_num} verts", flush=True)
+    args = [PY, "-u", os.path.join(HERE, "lato2_runner.py"), os.path.abspath(mesh), out,
+            "--vert-num", str(vert_num), "--seed", str(seed),
+            "--vflow-steps", str(vflow_steps), "--tflow-steps", str(tflow_steps)]
+    result = subprocess.run(args, env=env)
+    if result.returncode or not os.path.isfile(out) or not os.path.getsize(out):
+        sys.exit("LATO.2 failed - see the log above")
+    print("  GLB:", out)
+    return out
+
+
+def motion2mixamo(name, source, rig, smplx=None, device="cuda", image=False, no_preview=False):
+    """Retarget video/still motion onto a Mixamo character (Motion2MixamoRig)."""
+    if not os.path.isfile(source):
+        sys.exit(f"no such input: {source}")
+    if not os.path.isfile(rig):
+        sys.exit(f"no such Mixamo rig FBX: {rig}")
+    root = os.environ.get("PA_M2MR_ROOT", os.path.join(HERE, "dev", "motion2mixamo"))
+    if not os.path.isfile(os.path.join(root, ".venv", "bin", "python")):
+        sys.exit("Motion2MixamoRig is not set up - run setup_motion2mixamo.sh first")
+    out_dir = os.path.join(COMFY, "output", "Motion2Mixamo", name)
+    if os.path.isfile(os.path.join(out_dir, "mixamo_character.glb")):
+        sys.exit(f"refusing to overwrite: {out_dir}")
+
+    args = [os.path.join(root, ".venv", "bin", "python"), "-u", os.path.join(HERE, "motion2mixamo_runner.py"),
+            os.path.abspath(source), os.path.abspath(rig), out_dir,
+            "--device", device]
+    if smplx:
+        args += ["--smplx", os.path.abspath(smplx)]
+    if image:
+        args.append("--image")
+    if no_preview:
+        args.append("--no-preview")
+    print(f"  Motion2MixamoRig: {os.path.basename(source)} + {os.path.basename(rig)} -> {out_dir}", flush=True)
+    result = subprocess.run(args)
+    if result.returncode or not os.path.isfile(os.path.join(out_dir, "mixamo_character.glb")):
+        sys.exit("Motion2MixamoRig failed - see the log above")
+    print("  GLB:", os.path.join(out_dir, "mixamo_character.glb"))
+    return out_dir
+
+
+def meshaxiom(name, image, face_budget=4000, seed=2026082301, background="auto"):
+    """Run MeshAxiom-Base Exact in its own process and keep its per-run geometry reports."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if not 100 <= face_budget <= 30000:
+        sys.exit("--face-budget must be between 100 and 30000")
+    if not 0 <= seed < 2**63:
+        sys.exit("--seed must be between 0 and 2^63 - 1")
+    root = os.environ.get("PA_MESHAXIOM_ROOT", os.path.join(HERE, "dev", "meshaxiom"))
+    src = os.path.join(root, "MeshAxiom", "src")
+    config = os.path.join(root, "MeshAxiom-Base", "config-sequential.json")
+    if not os.path.isfile(os.path.join(src, "meshaxiom", "cli.py")) or not os.path.isfile(config):
+        sys.exit("missing MeshAxiom source or model config - run setup_meshaxiom.sh first")
+
+    # Upstream requires an empty directory and records absolute artifact paths in its reports.
+    runs = os.path.join(COMFY, "output", "MeshAxiom", name)
+    os.makedirs(runs, exist_ok=True)
+    run_dir = tempfile.mkdtemp(prefix=f"{seed}_", dir=runs)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, (src, env.get("PYTHONPATH"))))
+    env.setdefault("MIOPEN_FIND_MODE", "3")
+    args = [PY, "-m", "meshaxiom.cli", "generate", "--config", config, "--image", image,
+            "--face-budget", str(face_budget), "--seed", str(seed), "--background", background, "--output", run_dir]
+    print(f"  MeshAxiom: {face_budget} target faces, seed {seed} -> {run_dir}", flush=True)
+    # The CLI also stores its verbose stdout JSON in result.json. Keep errors on stderr.
+    result = subprocess.run(args, env=env, stdout=subprocess.DEVNULL)
+    glb = os.path.join(run_dir, "mesh.glb")
+    if result.returncode or not os.path.isfile(glb) or not os.path.getsize(glb):
+        sys.exit(f"MeshAxiom failed - see {run_dir} and the log above")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_meshaxiom.glb")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    shutil.copyfile(glb, out)
+    print("  GLB:", out)
+    return out
+
+
+def meshaxiom_miku(name, image, *, reuse_mesh=None, front_axis="+x", miku_seed=0, miku_steps=10,
+                   pbr_steps=20, pbr_mode="pack", texture_size=1024, **geometry):
+    """Generate geometry once, then let MIKU unwrap and texture the aligned copy."""
+    if not os.path.isfile(image):
+        sys.exit(f"no such image: {image}")
+    if min(miku_steps, pbr_steps) < 1 or not 0 <= miku_seed < 2**63:
+        sys.exit("MIKU step counts must be positive and --miku-seed must be between 0 and 2^63 - 1")
+    if reuse_mesh and geometry:
+        sys.exit("--reuse-mesh cannot be combined with --face-budget, --background or --seed")
+    if reuse_mesh is None:
+        miku_runner()  # Catch missing weights before running the geometry model.
+        source = meshaxiom(name, image, **geometry)
+    else:
+        source = reuse_mesh
+    if not os.path.isfile(source):
+        sys.exit(f"no such mesh: {source}")
+
+    # A fresh output directory keeps earlier runs and debug maps out of this bake.
+    root = os.path.join(HERE, "output", "Miku", name)
+    os.makedirs(root, exist_ok=True)
+    run = tempfile.mkdtemp(prefix="meshaxiom_", dir=root)
+    aligned = os.path.join(run, "aligned.glb")
+    result = subprocess.run([PY, os.path.join(HERE, "meshaxiom_miku.py"), source, aligned, front_axis])
+    if result.returncode:
+        sys.exit("MeshAxiom mesh preparation failed - see the log above")
+    baked = miku(name, aligned, image, seed=miku_seed, steps=miku_steps, pbr_steps=pbr_steps,
+                 pbr_mode=pbr_mode, texture_size=texture_size, out_dir=run)
+    if not os.path.getsize(baked):
+        sys.exit("MIKU exported an empty GLB")
+    out = os.path.join(COMFY, "output", "3D", f"{name}_meshaxiom_miku.glb")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    shutil.copyfile(baked, out)
+    print("  PBR GLB:", out)
+    return out
 
 
 def hi3d_arguments(rest):
@@ -783,7 +1136,7 @@ def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
 def d3dv3(name, glb=None, resolution=1536, seed=2026):
     """Direct3D-V3 refinement: coarse GLB + RGBA front view -> output/3D/<name>_d3dv3.glb.
 
-    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 fp32 -> 1536 bf16)
+    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 bf16 -> 1536 bf16)
     directly in the ComfyUI env - no server needed. gfx1030 notes: stage dtypes avoid the
     fp16 x0 runaway at 1024/1536; the DINOv3 encoder pass is fp16 with a chunked-SDPA
     wrapper (this torch build only ships the math SDPA backend). The input view must be
@@ -803,16 +1156,27 @@ def d3dv3(name, glb=None, resolution=1536, seed=2026):
     for p in (repo, runner):
         if not os.path.exists(p):
             sys.exit(f"missing {p} - clone Direct3D-V3 and keep dev/d3dv3/run_d3dv3_cascade.py")
-    if not os.path.isdir(os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3")):
-        sys.exit("no Direct3D-V3 weights at models/direct3d_v3/Direct3D-V3 (wushuang98/Direct3D-V3, ~15 GB)")
+    vox_lib = os.path.join(HERE, "dev", "torch-rdna2", "python", "torch_rdna2",
+                           "_lib", "librdna2_voxelize.so")
+    if not os.path.isfile(vox_lib):
+        sys.exit(f"missing {vox_lib} - run: python dev/torch-rdna2/scripts/build_voxelizer.py")
+    model_dir = os.path.abspath(os.path.expanduser(os.environ.get(
+        "PA_D3DV3_MODEL_DIR", os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3"))))
+    if not os.path.isdir(model_dir):
+        sys.exit(f"no Direct3D-V3 weights at {model_dir} (wushuang98/Direct3D-V3, ~15 GB)")
     out = os.path.join(COMFY, "output", "3D", f"{name}_d3dv3.glb")
     if os.path.exists(out):
         shutil.copy2(out, out + ".prev")  # a rerun must not destroy the last result
     py = sys.executable
-    env = dict(os.environ, PYTHONPATH=f"{COMFY}/.runtime-deps:{repo}",
+    env = dict(os.environ, PYTHONPATH=f"{COMFY}/.runtime-deps:{repo}", PA_D3DV3_MODEL_DIR=model_dir,
+               PA_D3DV3_MODEL_LOAD=os.environ.get("PA_D3DV3_MODEL_LOAD", "staged"),
+               PA_D3DV3_CONTEXT_CACHE_MIB=os.environ.get("PA_D3DV3_CONTEXT_CACHE_MIB", "2048"),
                PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    for key in ("PA_D3DV3_ENCODER_DIR", "PA_D3DV3_LINEAR_TABLE"):
+        if env.get(key):
+            env[key] = os.path.abspath(os.path.expanduser(env[key]))
     print("  mesh:", glb, "->", f"Direct3D-V3 cascade -> {resolution}", f", seed {seed}")
-    r = subprocess.run([py, runner, ref, glb, out, str(resolution)], cwd=repo, env=env)
+    r = subprocess.run([py, runner, ref, glb, out, str(resolution), "--seed", str(seed)], cwd=repo, env=env)
     if r.returncode != 0 or not os.path.isfile(out):
         sys.exit("Direct3D-V3 cascade failed - see the log above")
     print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)
@@ -1128,6 +1492,7 @@ def skintokens(name, mesh, seed=0, num_beams=10, top_k=5, top_p=0.95, temperatur
     out = os.path.join(out_dir, f"{name}.glb")
     shutil.copy2(produced[-1], out)
     print("  rigged mesh:", out)
+    print("  SkinTokens adds bones and weights. For Blender playback, animate the rig or retarget a clip to it.")
     return out
 
 
@@ -1303,10 +1668,28 @@ MIKU_REPO = os.environ.get("PA_MIKU_REPO", os.path.join(HERE, "dev", "miku", "MI
 MIKU_PBR_MODES = ("pack", "nonpack")
 
 
+def miku_runner():
+    if not os.path.isdir(MIKU_REPO):
+        sys.exit("no MIKU checkout - run setup_miku.sh once first")
+    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
+        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
+    runner = os.path.join(MIKU_REPO, "infer_miku.py")
+    if not os.path.isfile(runner):
+        sys.exit(f"missing {runner} - rerun setup_miku.sh")
+    weights = os.path.join(MIKU_REPO, "checkpoints")
+    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
+                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
+                "flux2-klein-base-9b/model_index.json")
+    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
+    if missing:
+        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
+    return runner
+
+
 def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
          resolution=512, render_size=512, texture_size=1024, guidance=None,
          prompt=None, albedo_only=False, mv_only=False, no_glb=False, turbo=False,
-         offload="sequential", config=None):
+         offload="sequential", config=None, out_dir=None):
     """MIKU PBR generation: reference image + mesh -> UV albedo/MR maps baked into a PBR GLB.
 
     MIKU (DreamTechAI/MIKU, SIGGRAPH Asia 2026) is a standalone CUDA pipeline, not a ComfyUI
@@ -1325,21 +1708,8 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
     mesh, image = os.path.abspath(mesh), os.path.abspath(image)
     if pbr_mode not in MIKU_PBR_MODES:
         sys.exit(f"unknown pbr_mode {pbr_mode!r}; choose from {', '.join(MIKU_PBR_MODES)}")
-    if not os.path.isdir(MIKU_REPO):
-        sys.exit("no MIKU checkout - run setup_miku.sh once first")
-    if not os.path.isfile(os.path.join(MIKU_REPO, "miku", "vae_utils.py")):
-        sys.exit("MIKU 512px tiled-VAE patch missing - rerun setup_miku.sh")
-    runner = os.path.join(MIKU_REPO, "infer_miku.py")
-    if not os.path.isfile(runner):
-        sys.exit(f"missing {runner} - rerun setup_miku.sh")
-    weights = os.path.join(MIKU_REPO, "checkpoints")
-    required = ("albedo/pytorch_lora_weights.safetensors", "pbr/pytorch_lora_weights.safetensors",
-                "pbr/dino_linear.pt", "dinov2/dinov2_vitl14_reg4_pretrain.pth",
-                "flux2-klein-base-9b/model_index.json")
-    missing = [r for r in required if not os.path.isfile(os.path.join(weights, r))]
-    if missing:
-        sys.exit("missing MIKU weights: " + ", ".join(missing) + " - run setup_miku.sh once first")
-    out_dir = os.path.join(HERE, "output", "Miku", name)
+    runner = miku_runner()
+    out_dir = out_dir or os.path.join(HERE, "output", "Miku", name)
     os.makedirs(out_dir, exist_ok=True)
     out_obj = os.path.join(out_dir, "textured_mesh.obj")
     args = [PY, runner, "--mesh", mesh, "--image", image, "--output", out_obj,
@@ -1389,7 +1759,7 @@ def miku(name, mesh, image, seed=0, steps=10, pbr_steps=20, pbr_mode="pack",
         print("  GLB:", glb)
     else:
         # Some MIKU versions name the export after --output; find any fresh GLB under the out dir.
-        found = glob.glob(os.path.join(out_dir, "*.glb"))
+        found = [path for path in glob.glob(os.path.join(out_dir, "*.glb")) if os.path.abspath(path) != mesh]
         if not found:
             sys.exit("MIKU produced no GLB - check the inference log")
         glb = max(found, key=os.path.getmtime)
@@ -1773,13 +2143,17 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in ("check", "front", "sheet", "split", "views", "mesh", "prep", "fix", "sculpt", "asset",
                              "texture", "hi3d", "d3dv3", "cutout", "hair", "upscale", "ideo", "sam31", "alpha",
-                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
+                             "marigold", "moge", "pbrfusion4", "skintokens", "miku", "meshaxiom", "sprint3d", "worldsculpt",
+                             "flooddiffusion2", "retarget", "watertight", "wtivo",
+                             "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "meshopt", "gltfval", "motionbricks", "anigen", "rdmesh", "curiomesh", "pbrgen", "supratex", "lato2", "motion2mixamo",
+                             "parts", "prompts", "all") or (a[0] != "check" and len(a) < 2):
         sys.exit(__doc__)
     cmd = a[0]
     if cmd == "check":
         sys.exit(1 if check() else 0)
     name = a[1]
-    if not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
+    help_requested = cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "meshopt", "gltfval", "motionbricks", "anigen", "rdmesh") and name in ("-h", "--help")
+    if not help_requested and not (name[:1].isalpha() and all(c.isalnum() or c == "_" for c in name)):
         sys.exit(f"<name> must be one word of letters, digits or _: got {name!r}")
     if cmd == "front":
         front(name, a[2], next((x for x in a[3:] if x.isdigit()), None))
@@ -1795,6 +2169,115 @@ if __name__ == "__main__":
         rest, tries, _, _ = pa_flags(a[2:])
         seed, options = production_arguments(rest, cmd)
         mesh(name, seed, options, tries)
+    elif cmd in ("watertight", "wtivo", "autoremesher", "hymotion", "kimodo", "hunyuanpart", "meshanythingv2", "garmentgen", "garmentparticles", "matlat", "infinigen", "spatialgen", "cuacd", "meshopt", "gltfval", "motionbricks", "anigen", "rdmesh"):
+        runner = {"autoremesher": "autoremesher.py", "hymotion": "hymotion.py",
+                  "kimodo": "kimodo_runner.py", "hunyuanpart": "hunyuanpart.py",
+                  "meshanythingv2": "meshanythingv2.py", "garmentgen": "garmentgen.py",
+                  "garmentparticles": "garmentparticles.py", "matlat": "matlat.py",
+                  "infinigen": "infinigen.py", "spatialgen": "spatialgen.py",
+                  "cuacd": "cuacd_runner.py", "meshopt": "meshoptimizer_runner.py",
+                  "gltfval": "gltfvalidator_runner.py",
+                  "motionbricks": "motionbricks_runner.py",
+                  "anigen": "anigen_runner.py", "rdmesh": "rdmesh.py"}.get(cmd, "watertight.py")
+        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, runner), *a[1:]],
+                                 env=dict(os.environ, COMFY_DIR=COMFY)))
+    elif cmd == "retarget":
+        from pathlib import Path
+        from retarget import retarget
+        parser = argparse.ArgumentParser(prog="pa.py retarget <name>", allow_abbrev=False)
+        parser.add_argument("rig", type=Path, help="SkinTokens humanoid GLB rigged with --bones mixamo")
+        parser.add_argument("motion", type=Path, help="FloodDiffusion2 or Kimodo SOMA BVH in centimetres")
+        retarget(name, **vars(parser.parse_args(a[2:])), comfy=COMFY)
+    elif cmd == "flooddiffusion2":
+        sys.exit(subprocess.call([PY, "-u", os.path.join(HERE, "flooddiffusion2.py"), *a[1:]],
+                                 env=dict(os.environ, COMFY_DIR=COMFY)))
+    elif cmd == "worldsculpt":
+        from worldsculpt import run_worldsculpt
+        run_worldsculpt(name, a[2:], python=PY, comfy=COMFY)
+    elif cmd == "sprint3d":
+        parser = argparse.ArgumentParser(prog="pa.py sprint3d <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image", help="single image with a transparent background")
+        parser.add_argument("--resolution", type=int, choices=(1024, 1536), help="target resolution (default 1024)")
+        parser.add_argument("--seed", type=int, help="fine shape and texture seed (default 0)")
+        parser.add_argument("--geometry-only", action="store_true", help="skip the texture student")
+        sprint3d(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "curiomesh":
+        parser = argparse.ArgumentParser(prog="pa.py curiomesh <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("glb", nargs="?", help="source mesh (default: newest <name>_*.glb)")
+        parser.add_argument("--faces", type=int, help="target face count (default 8000)")
+        parser.add_argument("--mode", choices=("auto", "balanced", "organic", "patch", "dirty", "texture"),
+                            help="retopo method (default auto)")
+        parser.add_argument("--pure-quads", action="store_true", help="force all quads with closure repair")
+        curiomesh(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "pbrgen":
+        parser = argparse.ArgumentParser(prog="pa.py pbrgen <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image", help="source image (RGBA alpha composited on white)")
+        parser.add_argument("--delight", type=float, help="albedo de-lighting strength 0..1 (default 0)")
+        parser.add_argument("--depth-contrast", type=float, help="depth contrast (default 1.0)")
+        parser.add_argument("--depth-smooth", type=int, help="depth smoothing kernel (default 1)")
+        parser.add_argument("--invert-depth", action="store_true", help="invert the depth map")
+        parser.add_argument("--normal-strength", type=float, help="normal Sobel strength (default 2.0)")
+        parser.add_argument("--normal-blur", type=int, help="macro normal blur (default 0)")
+        parser.add_argument("--detail-mix", type=float, help="micro detail mix 0..1 (default 0.35)")
+        parser.add_argument("--invert-normal-y", action="store_true", help="flip normal Y for DirectX")
+        parser.add_argument("--roughness-base", type=float, help="base roughness 0..1 (default 0.5)")
+        parser.add_argument("--roughness-contrast", type=float, help="roughness contrast (default 1.2)")
+        parser.add_argument("--no-invert-roughness", action="store_true", help="do not derive roughness from inverted depth")
+        parser.add_argument("--metalness-threshold", type=float, help="luminance threshold 0..1 (default 0.65)")
+        parser.add_argument("--metalness-strength", type=float, help="metalness amount 0..1 (default 0, map is black)")
+        parser.add_argument("--ao-strength", type=float, help="ambient occlusion strength (default 1.2)")
+        parser.add_argument("--ao-radius", type=int, help="AO blur radius (default 8)")
+        ns = parser.parse_args(a[2:])
+        d = vars(ns)
+        d["invert_roughness"] = not d.pop("no_invert_roughness", False)
+        pbrgen(name, **d)
+    elif cmd == "supratex":
+        parser = argparse.ArgumentParser(prog="pa.py supratex <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("glb", help="mesh aligned with the image (Pixal3D/Sprint3D output)")
+        parser.add_argument("image", help="reference cutout with a transparent background")
+        parser.add_argument("--pbr-dir", help="PBR maps dir (default: output/PBRGen/<name>)")
+        parser.add_argument("--texture-size", type=int, choices=(1024, 2048, 4096), help="atlas size (default 2048)")
+        parser.add_argument("--seed", type=int, help="completion seed (default 42)")
+        supratex(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "lato2":
+        parser = argparse.ArgumentParser(prog="pa.py lato2 <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("mesh", help="input mesh (.glb/.obj/.ply) or image (.png/.jpg/.webp)")
+        parser.add_argument("--vert-num", type=int, help="target vertex count (default 2000)")
+        parser.add_argument("--seed", type=int, help="sampling seed (default 42)")
+        parser.add_argument("--vflow-steps", type=int, help="V-Flow Euler steps (default 24)")
+        parser.add_argument("--tflow-steps", type=int, help="T-Flow Euler steps (default 50)")
+        lato2(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "motion2mixamo":
+        parser = argparse.ArgumentParser(prog="pa.py motion2mixamo <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("source", help="single-person video or still image")
+        parser.add_argument("rig", help="Mixamo character FBX (Binary, T-pose)")
+        parser.add_argument("--smplx", help="path to SMPLX_NEUTRAL.npz")
+        parser.add_argument("--device", choices=("cpu", "cuda", "mps"), help="extraction device (default cuda)")
+        parser.add_argument("--image", action="store_true", help="source is a still image")
+        parser.add_argument("--no-preview", action="store_true", help="skip preview videos/images")
+        motion2mixamo(name, **vars(parser.parse_args(a[2:])))
+    elif cmd == "meshaxiom":
+        parser = argparse.ArgumentParser(prog="pa.py meshaxiom <name>", allow_abbrev=False, argument_default=argparse.SUPPRESS)
+        parser.add_argument("image")
+        parser.add_argument("--face-budget", type=int, help="target triangles, 100 to 30000 (default 4000)")
+        parser.add_argument("--seed", type=int, help="vertex sampling seed (default 2026082301)")
+        parser.add_argument("--background", choices=("auto", "alpha", "keep", "remove"))
+        parser.add_argument("--miku", action="store_true", help="unwrap and bake PBR maps after MeshAxiom")
+        group = parser.add_argument_group("MIKU options (require --miku)")
+        group.add_argument("--reuse-mesh", metavar="GLB", help="use an existing MeshAxiom GLB instead of generating it")
+        group.add_argument("--front-axis", choices=("+x", "-x", "+z", "-z"), help="source GLB front (default +x)")
+        group.add_argument("--miku-seed", type=int, help="albedo sampling seed (default 0)")
+        group.add_argument("--miku-steps", type=int, help="albedo steps (default 10)")
+        group.add_argument("--pbr-steps", type=int, help="metallic and roughness steps (default 20)")
+        group.add_argument("--pbr-mode", choices=MIKU_PBR_MODES, help="PBR inference mode (default pack)")
+        group.add_argument("--texture-size", type=int, choices=(512, 1024, 2048, 4096), help="UV atlas size (default 1024)")
+        opts = vars(parser.parse_args(a[2:]))
+        if opts.pop("miku", False):
+            meshaxiom_miku(name, **opts)
+        else:
+            if opts.keys() - {"image", "face_budget", "seed", "background"}:
+                parser.error("MIKU options require --miku")
+            meshaxiom(name, **opts)
     elif cmd == "asset":
         source, options = production_arguments(a[2:], cmd)
         raw = os.path.abspath(source or newest_mesh(name))

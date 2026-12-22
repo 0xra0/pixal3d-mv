@@ -1,0 +1,21 @@
+{
+  "name": "bowl_01",
+  "generators": [
+    "bowl_rand",
+    "export_obj"
+  ],
+  "seed": 0,
+  "threads": 4,
+  "glb": "bowl_01.glb",
+  "parts": [
+    {
+      "name": "bowl",
+      "vertices": 15141,
+      "faces": 27308,
+      "textured": true
+    }
+  ],
+  "vertices": 15141,
+  "faces": 27308,
+  "metadata": true
+}

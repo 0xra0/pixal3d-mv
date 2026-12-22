@@ -1,0 +1,97 @@
+{
+  "1": {
+    "class_type": "Trellis2LoadImageWithTransparency_GGUF",
+    "inputs": {
+      "image": "ashwatch_recon_cuirass_cutout.png"
+    }
+  },
+  "2": {
+    "class_type": "Trellis2PreProcessImage_GGUF",
+    "inputs": {
+      "image": [
+        "1",
+        2
+      ],
+      "padding": 24,
+      "remove_background": false
+    }
+  },
+  "3": {
+    "class_type": "Trellis2LoadModel_GGUF",
+    "inputs": {
+      "modelname": "TRELLIS.2-4B",
+      "model_format": "GGUF Q8_0",
+      "backend": "sdpa",
+      "device": "cuda",
+      "low_vram": true,
+      "keep_models_loaded": false
+    }
+  },
+  "4": {
+    "class_type": "Trellis2MeshWithVoxelGenerator_GGUF",
+    "inputs": {
+      "pipeline": [
+        "3",
+        0
+      ],
+      "image": [
+        "2",
+        0
+      ],
+      "seed": 86752864,
+      "pipeline_type": "1536_cascade",
+      "sparse_structure_steps": 18,
+      "shape_steps": 24,
+      "texture_steps": 24,
+      "max_num_tokens": 49152,
+      "sparse_structure_resolution": 32,
+      "max_views": 1,
+      "generate_texture_slat": true,
+      "use_tiled_decoder": true,
+      "sampler": "euler"
+    }
+  },
+  "5": {
+    "class_type": "Trellis2PostProcessAndUnWrapAndRasterizer_GGUF",
+    "inputs": {
+      "mesh": [
+        "4",
+        0
+      ],
+      "bvh": [
+        "4",
+        1
+      ],
+      "mesh_cluster_threshold_cone_half_angle_rad": 60.0,
+      "mesh_cluster_refine_iterations": 0,
+      "mesh_cluster_global_iterations": 1,
+      "mesh_cluster_smooth_strength": 1,
+      "texture_size": 4096,
+      "remesh": false,
+      "remesh_band": 1.0,
+      "remesh_project": 0.0,
+      "target_face_num": 180000,
+      "simplify_method": "Meshlib",
+      "fill_holes": false,
+      "texture_alpha_mode": "OPAQUE",
+      "dual_contouring_resolution": "Auto",
+      "double_side_material": false,
+      "remove_floaters": true,
+      "bake_on_vertices": false,
+      "use_custom_normals": false,
+      "uv_unwrap_method": "Xatlas",
+      "remove_inner_faces": false
+    }
+  },
+  "6": {
+    "class_type": "Trellis2ExportMesh_GGUF",
+    "inputs": {
+      "trimesh": [
+        "5",
+        0
+      ],
+      "filename_prefix": "3D/ashwatch_recon_cuirass_1536_cascade",
+      "file_format": "glb"
+    }
+  }
+}

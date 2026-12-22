@@ -1,0 +1,38 @@
+{
+  "ashwatch_cuirass_LOD0": {
+    "triangles": 11088,
+    "vertices": 5684,
+    "bounds_m": [
+      0.635,
+      0.3467,
+      0.5508
+    ]
+  },
+  "ashwatch_cuirass_LOD1": {
+    "triangles": 7160,
+    "vertices": 3712,
+    "bounds_m": [
+      0.6348,
+      0.3467,
+      0.5507
+    ]
+  },
+  "ashwatch_sword_LOD0": {
+    "triangles": 3304,
+    "vertices": 1700,
+    "bounds_m": [
+      0.2661,
+      0.056,
+      1.167
+    ]
+  },
+  "ashwatch_sword_LOD1": {
+    "triangles": 2168,
+    "vertices": 1132,
+    "bounds_m": [
+      0.2661,
+      0.056,
+      1.167
+    ]
+  }
+}

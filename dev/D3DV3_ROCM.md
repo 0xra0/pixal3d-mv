@@ -7,6 +7,11 @@ official repos for standalone runs (`dev/d3dv3/`). Weights: `wushuang98/Direct3D
 (~15 GB) and `wushuang98/VecShape` (~17 GB) symlinked into
 `models/direct3d_v3/Direct3D-V3` and `models/vecshape`.
 
+The Phase 4 denoiser backend is available through `PA_D3DV3_LINEAR=widened`.
+On the local gfx1030 RX 6800, the paired BF16 1536 replay took 294.3 s with
+this backend versus 523.6 s with the reference. The full cascade stage total
+fell from 744.0 s to 510.4 s. [Phase 4 report and reproduction commands](D3DV3_PHASE4.md)
+
 ## What works
 
 **Direct3D-V3 refinement** works end to end on the RX 6800, run standalone
@@ -49,13 +54,31 @@ reference coarse 0.005 mean / 0.9% p95.
    is perfect). Workaround: always feed **RGBA** inputs (`background_removed=True`
    / pre-masked views), which skips BiRefNet entirely. Do not trust
    VecShape/D3D-V3 auto background removal on this GPU.
-4. **CUDA extensions absent** - `cudavoxelize` (SAT voxelizer) replaced by a
-   pure-torch exact 13-axis SAT voxelizer (`direct3d/utils/rocm_shim.py` +
-   `cudavoxelize_torch.py`; verified 0 mismatches vs brute force, 2.3 s @ 512,
-   1.0 s @ 1024 for a 305k-face mesh); `fillhole_cpp` replaced by an ear-clipping
-   boundary triangulation in the same shim (bug fixed: loop vertices must be
-   indexed locally, not by global id).
-5. **fable_attn varlen at big shapes** - with a malformed `cu_seqlens` the shim
+4. **CUDA extensions absent** - `cudavoxelize` (SAT voxelizer) first got a
+   pure-torch exact 13-axis SAT replacement, now superseded by the native
+   gfx1030 Wave32 HIP operator in `torch_rdna2.voxelize`
+   (`csrc/hip/voxelize_gfx1030.hip`; build with
+   `python dev/torch-rdna2/scripts/build_voxelizer.py`). The old Python module is
+   kept as `cudavoxelize_reference.py` for tests only. AABBs stay float32,
+   SAT stays float64 with `-ffp-contract=off` (FMA contraction flipped 5/512³
+   boundary voxels), occupancy is a GPU bitset and patch extraction avoids the
+   DIM³ dense grid. Verified 0 missing / 0 extra voxels and identical patch
+   coords at 512/1024/1536; 2.4/6.2/15.5 s CPU -> 11/38/85 ms GPU. `fillhole_cpp`
+   is still an ear-clipping boundary triangulation in the shim (bug fixed: loop
+   vertices must be indexed locally, not by global id). Phase 3 profiling
+   (`.benchmarks/phase3_fill_holes_profile.json`) found 10 tiny boundary loops
+   (max 4 vertices) and 0.4-0.8 ms of SVD+ear clipping on 2.8-3.9 M-face meshes
+   (~0.5 s total across the whole cascade), so a GPU hole-filling port is not
+   justified; the GPU topology pass and host transfers were measured separately.
+5. **1024 fp32 was the cascade bottleneck** - deep profiling
+   (`.benchmarks/phase3_d3dv3_deep_profile.json`, `phase3_torchtrace_1024_*.json`)
+   measured 15 denoising steps at 716.7 s for 1024 fp32 vs 514.6 s for 1536
+   bf16 despite 2.2x fewer tokens. A one-step Chrome trace isolated
+   `fa_forward_fp32_k<96,16,16>` at 42.46 s/step, versus 1.54 s for the bf16
+   kernel. Paired 1024 runs with identical mesh/image/seed gave 824 s (fp32) vs
+   194 s (bf16), the same front IoU (0.841), 0.44% p95 surface deviation and
+   finite outputs; 1024 now defaults to bf16.
+6. **fable_attn varlen at big shapes** - with a malformed `cu_seqlens` the shim
    raises "invalid configuration argument"; with real multi-window varlen shapes
    it passes parity (all 3300 calls NaN-free in a 1024 run).
 
@@ -103,3 +126,23 @@ Direct3D-V3 for refinement (that is also how the official demo runs: it accepts
 
 `dev/hi3d_cmp/d3dv31536_{front,left,back,right}.png` (Blender, same 4-view rig
 as the Hi3D comparison set).
+
+## Phase 5 measurements and controls
+
+The [Phase 5 report](D3DV3_PHASE5.md) has the RX 6800 hardware capture, paired timings, GPU traces and reproduction commands. Through `pa.py d3dv3`, `PA_D3DV3_MODEL_LOAD=staged` selects direct-to-stage-dtype loading, `PA_D3DV3_CONTEXT_CACHE_MIB` sets the optional conditioning cache budget, and `PA_D3DV3_1024_LINEAR=adaptive` loads an explicit hardware-matched `PA_D3DV3_LINEAR_TABLE`. Use `PA_D3DV3_LINEAR=widened` for the Phase 4 1536 projection policy.
+
+`PA_D3DV3_1536_ZERO_CONTEXT=1` enables reuse of the verified cross-attention output for zero CFG conditioning at 1536. [Phase 6 validation and reproduction commands](D3DV3_PHASE6.md)
+
+`PA_D3DV3_1536_MODULATION_CACHE_MIB` sets the per-block decoder modulation cache budget. `PA_D3DV3_1536_WINDOW_CACHE=1` reuses the sparse window partitions for fixed geometry. [Phase 7 timings, memory tradeoffs and reproduction commands](D3DV3_PHASE7.md)
+
+`PA_D3DV3_1536_SEPARATE_QKV=1` enables direct gathers into Fable's separate Q/K/V inputs for 1536 windowed self-attention. [Phase 8 measurements and reproduction commands](D3DV3_PHASE8.md)
+
+`PA_D3DV3_1536_FUSED_TRUNK=1` enables the experimental single-layout BF16 trunk after building its HIP pointwise library. [Phase 9 measurements and reproduction commands](D3DV3_PHASE9.md)
+
+`PA_D3DV3_1536_PREPARED_ATTENTION=1` enables prepared K/V, shared rotary phases, fused D96 rotation and native BF16 head RMSNorm after building the rotary library. [Phase 10 measurements and reproduction commands](D3DV3_PHASE10.md)
+
+`PA_D3DV3_1024_OPTIMIZED=1` enables the combined BF16 profile at 1024 after building the trunk and rotary libraries. It works with either the reference linears or the explicit adaptive table. [Phase 11 comparisons and reproduction commands](D3DV3_PHASE11.md)
+
+`PA_D3DV3_1536_ENCODER_SDPA=rdna2` enables FP16 DINOv3 attention through the existing torch-rdna2 D64 operator on gfx1030. `PA_D3DV3_1536_PACKED_OFFSETS=1` reuses GPU sequence offsets when 1536 uses packed window attention. [Phase 12 cascade measurements, traces and reproduction commands](D3DV3_PHASE12.md)
+
+`PA_D3DV3_1536_BATCH_ZERO_CHECKS=1` is an experimental option for `PA_D3DV3_1536_ZERO_CONTEXT=1`. It batches the finiteness checks for cached zero-context results once per denoiser pass. [Phase 13 measurements and replay validation](D3DV3_PHASE13.md)

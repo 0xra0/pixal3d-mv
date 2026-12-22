@@ -1,0 +1,16 @@
+{
+  "samples": 1,
+  "frames": 90,
+  "joints": 77,
+  "files": [
+    "motion.npz",
+    "motion.bvh"
+  ],
+  "model": "kimodo-soma-rp-v1.2",
+  "prompt": null,
+  "duration": "3",
+  "steps": 100,
+  "seed": 42,
+  "constraints": "examples/kimodo_walk.json",
+  "text_encoder_device": null
+}

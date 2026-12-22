@@ -1,0 +1,16 @@
+{
+  "1": {"class_type": "Load3D", "inputs": {
+    "model_file": "3d/pa_watertight_in.glb",
+    "image": {"image": "blank64.png", "mask": "blank64.png", "normal": "blank64.png",
+              "camera_info": {"position": [0, 0, 0], "target": [0, 0, 0], "fov": 45, "up": [0, 1, 0]},
+              "recording": "", "model_3d_info": []},
+    "width": 512, "height": 512
+  }},
+  "2": {"class_type": "Get3DComponents", "inputs": {"model_3d": ["1", 6]}},
+  "3": {"class_type": "WTiVoNativeMeshToMesh", "inputs": {
+    "mesh": ["2", 0], "input_res": 512, "final_res": 512, "proxy_points": 1000000,
+    "proxy_eps_scale": 1.0, "proxy_feature_weight": 1.5, "lambda_fill": 20.0,
+    "threads": 16, "thin_iso_vox": 0.0, "faithc_component_mode": "keep_all"
+  }},
+  "4": {"class_type": "SaveGLB", "inputs": {"mesh": ["3", 0], "filename_prefix": "3D/watertight"}}
+}

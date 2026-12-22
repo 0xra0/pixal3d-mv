@@ -11,9 +11,11 @@ from PIL import Image
 REF = "/mnt/ssd/ComfyUI/input/lantern_views/front.png"
 
 def ref_mask(path=REF):
-    im = np.asarray(Image.open(path).convert("RGB")).astype(np.float32) / 255.0
-    # the lantern views have a black background; foreground = bright pixels
-    fg = (im.max(axis=2) > 0.25)
+    rgba = Image.open(path).convert("RGBA")
+    im = np.asarray(rgba).astype(np.float32) / 255.0
+    # The pipeline views are RGBA alpha renders. The brass lantern is dark, so
+    # brightness thresholding drops most of it; alpha is the foreground mask.
+    fg = im[..., 3] > 0.5
     ys, xs = fg.nonzero()
     y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
     fg = fg[y0:y1 + 1, x0:x1 + 1]

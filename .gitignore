@@ -55,3 +55,94 @@ dev/kandsr/kandinsky-image-sr/
 
 # MIKU is cloned and populated with ~20 GB of weights by setup_miku.sh
 dev/miku/MIKU/
+
+# MeshAxiom checkout and Base checkpoints
+dev/meshaxiom/
+# Per-run reports include machine-local paths. Keep the published GLBs in output/3D.
+/output/MeshAxiom/
+
+# Sprint3D source checkout and model downloads
+dev/sprint3d/
+
+# CurioMesh source checkout and native build
+dev/curiomesh/
+
+# PBR Material Generator source checkout
+dev/pbrgen/
+
+# SUPRA-Tex source checkout and completion weights
+dev/supra/
+
+# LATO.2 source, HIP spconv dependency, checkpoints and cached DINOv2
+dev/lato2/
+
+# Motion2MixamoRig source, venv, gated assets, weights and runs
+dev/motion2mixamo/
+
+# WorldSculpt checkout, scene inputs and model checkpoints
+/dev/worldsculpt/
+
+# FloodDiffusion2 source, UMT5 and motion checkpoint
+/dev/flooddiffusion2/
+
+# WTiVo Linux/ROCm builds and PixelArtistry reference workflows
+/dev/wtivo/
+
+# AutoRemesher source and Qt build
+/dev/autoremesher/
+
+# R-DMesh pinned source and downloaded checkpoints
+/dev/rdmesh/
+
+# Kimodo pinned source, venv and downloaded checkpoints
+/dev/kimodo/
+
+# AniGen pinned source, inference venv and downloaded checkpoints
+/dev/anigen/
+
+# Hunyuan3D-Part checkout, environment and weights
+/dev/hunyuanpart/
+
+# MeshAnythingV2 pinned source, venv and downloaded checkpoints
+/dev/meshanythingv2/
+
+# garment-gen pinned source, GarmentCode, venv and downloaded checkpoints
+/dev/garmentgen/
+
+# GarmentParticles pinned source, venv and downloaded checkpoints/data
+/dev/garmentparticles/
+
+# MatLat pinned source, venv and downloaded checkpoints/SD3.5 components
+/dev/matlat/
+
+# Infinigen pinned source and Python 3.11 uv venv
+/dev/infinigen/
+
+# SpatialGen pinned source, venv, checkpoints and test set
+/dev/spatialgen/
+
+# cuacd pinned source and venv
+/dev/cuacd/
+
+# meshoptimizer pinned source, build and gltfpack binary
+/dev/meshoptimizer/
+
+# glTF-Validator pinned source, npm package and node runtime
+/dev/gltfvalidator/
+
+# motionbricks pinned source (incl. LFS models) and uv venv
+/dev/motionbricks/
+
+# Local ComfyUI model storage and generated ComfyUI outputs
+/ComfyUI/
+/output/ComfyUI/
+
+# Local benchmark traces, profiling captures and scratch files
+/.benchmarks/
+/.gio/
+/.recall/
+/.rocprofv3/
+/tmp/
+
+# Generated GLB over GitHub's 100 MiB single-file limit
+/output/WTiVo/lamp_watertight.glb

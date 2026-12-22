@@ -1,0 +1,100 @@
+diff --git a/anigen/models/structured_latent_vae/anigen_decoder.py b/anigen/models/structured_latent_vae/anigen_decoder.py
+index beb4078..c14eefe 100755
+--- a/anigen/models/structured_latent_vae/anigen_decoder.py
++++ b/anigen/models/structured_latent_vae/anigen_decoder.py
+@@ -11 +11 @@ from ..sparse_elastic_mixin import SparseTransformerElasticMixin
+-from pytorch3d.ops import knn_points
++from anigen_compat import knn_points
+diff --git a/anigen/models/structured_latent_vae/anigen_encoder.py b/anigen/models/structured_latent_vae/anigen_encoder.py
+index 2a0ff66..6626f14 100755
+--- a/anigen/models/structured_latent_vae/anigen_encoder.py
++++ b/anigen/models/structured_latent_vae/anigen_encoder.py
+@@ -8 +8 @@ from .anigen_base import AniGenSparseTransformerBase, FreqPositionalEmbedder
+-from pytorch3d.ops import knn_points
++from anigen_compat import knn_points
+diff --git a/anigen/pipelines/anigen_image_to_3d.py b/anigen/pipelines/anigen_image_to_3d.py
+index b017915..839c817 100644
+--- a/anigen/pipelines/anigen_image_to_3d.py
++++ b/anigen/pipelines/anigen_image_to_3d.py
+@@ -21 +21 @@ from ..utils.export_utils import convert_to_glb_from_data, _extract_vertex_rgb,
+-from ..utils.postprocessing_utils import (
++from anigen_compat import (
+@@ -74 +74 @@ class AnigenImageTo3DPipeline(Pipeline):
+-        slat_model, slat_config = load_model_from_path(slat_flow_path, model_name_in_config='denoiser', device=device, use_ema=use_ema)
++        slat_model, slat_config = load_model_from_path(slat_flow_path, model_name_in_config='denoiser', device="cpu", use_ema=use_ema)
+@@ -94 +93,0 @@ class AnigenImageTo3DPipeline(Pipeline):
+-            'slat_flow_model': slat_model,
+@@ -95,0 +95 @@ class AnigenImageTo3DPipeline(Pipeline):
++            'slat_flow_model': slat_model,
+@@ -367,0 +368,4 @@ class AnigenImageTo3DPipeline(Pipeline):
++        # This CLI processes one image. Release each stage before the next.
++        del self.models['dsine'], self.models['image_cond_model']
++        _cuda_cleanup()
++
+@@ -375 +379,2 @@ class AnigenImageTo3DPipeline(Pipeline):
+-        del cond_dict_ss
++        del cond_dict_ss, self.models['ss_flow_model'], self.models['ss_decoder']
++        self.models['slat_flow_model'].cuda()
+@@ -388 +393 @@ class AnigenImageTo3DPipeline(Pipeline):
+-        del cond_dict_slat_rgb
++        del cond_dict_slat_rgb, self.models['slat_flow_model']
+@@ -396 +401 @@ class AnigenImageTo3DPipeline(Pipeline):
+-        del slat, slat_skl
++        del slat, slat_skl, self.models['slat_decoder']
+@@ -425,2 +430,2 @@ class AnigenImageTo3DPipeline(Pipeline):
+-        if new_vertices.shape[0] != orig_vertices.shape[0]:
+-            orig_mesh = trimesh.Trimesh(vertices=orig_vertices, faces=orig_faces, process=False)
++        orig_mesh = trimesh.Trimesh(vertices=orig_vertices, faces=orig_faces, process=False)
++        if not np.array_equal(new_vertices, orig_vertices):
+@@ -457,22 +462,2 @@ class AnigenImageTo3DPipeline(Pipeline):
+-            # Teacher: dense mesh with vertex colors rendered by MeshRenderer
+-            from ..utils.render_utils import render_multiview
+-
+-            observations, extrinsics_mv, intrinsics_mv = render_multiview(
+-                mesh_result, resolution=1024, nviews=100,
+-            )
+-            masks = [np.any(obs > 0, axis=-1) for obs in observations]
+-            extrinsics_np = [e.cpu().numpy() for e in extrinsics_mv]
+-            intrinsics_np = [i.cpu().numpy() for i in intrinsics_mv]
+-            del extrinsics_mv, intrinsics_mv, mesh_result
+-            _cuda_cleanup()
+-
+-            with torch.enable_grad():
+-                texture = bake_texture(
+-                    uv_vertices, uv_faces, uvs,
+-                    observations, masks, extrinsics_np, intrinsics_np,
+-                    texture_size=texture_size, mode='opt',
+-                    lambda_tv=0.01,
+-                    verbose=True,
+-                )
+-            texture_image = texture
+-            del observations, masks, extrinsics_np, intrinsics_np
++            texture_image = bake_texture(orig_mesh, vertex_colors, uv_vertices, uv_faces, uvs, texture_size)
++            del mesh_result
+diff --git a/anigen/representations/mesh/cube2mesh_skeleton.py b/anigen/representations/mesh/cube2mesh_skeleton.py
+index f6f4a8f..090be8e 100755
+--- a/anigen/representations/mesh/cube2mesh_skeleton.py
++++ b/anigen/representations/mesh/cube2mesh_skeleton.py
+@@ -8 +8 @@ from .flexicubes.flexicubes import FlexiCubes
+-from pytorch3d.ops import knn_points
++from anigen_compat import knn_points
+diff --git a/anigen/representations/skeleton/grouping.py b/anigen/representations/skeleton/grouping.py
+index 0c227b2..4cebc39 100755
+--- a/anigen/representations/skeleton/grouping.py
++++ b/anigen/representations/skeleton/grouping.py
+@@ -3 +3 @@ import numpy as np
+-from pytorch3d.ops import ball_query, knn_points
++from anigen_compat import ball_query, knn_points
+diff --git a/example.py b/example.py
+index f696249..9b97e5b 100755
+--- a/example.py
++++ b/example.py
+@@ -9,0 +10,6 @@ sys.path.append(os.getcwd())
++os.environ.setdefault("SPCONV_ALGO", "native")
++os.environ.setdefault("SPARSE_ATTN_BACKEND", "flash_attn")
++os.environ.setdefault("MIOPEN_FIND_MODE", "3")
++from lato2_compat import install
++install()
++
+@@ -77 +82,0 @@ def main():
+-    pipeline.cuda()

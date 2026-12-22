@@ -1,0 +1,26 @@
+diff --git a/kimodo/scripts/generate.py b/kimodo/scripts/generate.py
+index e74f951..3741b1d 100644
+--- a/kimodo/scripts/generate.py
++++ b/kimodo/scripts/generate.py
+@@ -242,3 +242,6 @@ def get_generation_inputs(args, fps: float):
+-        if not args.prompt:
+-            raise ValueError("Either provide 'prompt' or '--input_folder'.")
+-        texts, num_frames = get_texts_and_num_frames_from_prompt(args.prompt, args.duration, fps)
++        if args.prompt is None and args.constraints:
++            texts, num_frames = [""], [int(float(args.duration) * fps)]
++        elif args.prompt:
++            texts, num_frames = get_texts_and_num_frames_from_prompt(args.prompt, args.duration, fps)
++        else:
++            raise ValueError("Provide a prompt, constraints or an input folder.")
+@@ -282 +285,8 @@ def main():
+-    # Load model (resolution of name done inside load_model)
++    # Kimodo masks empty prompts and zeroes their features in _generate.
++    # Supply those features directly for constraint-only sampling.
++    def empty_text(texts):
++        if any(texts):
++            raise ValueError("Text conditioning requires the text encoder")
++        return torch.zeros(len(texts), 1, 4096), [0] * len(texts)
++
++    constraints_only = args.prompt is None and args.constraints and not args.input_folder
+@@ -287,0 +298 @@ def main():
++        text_encoder=empty_text if constraints_only else None,

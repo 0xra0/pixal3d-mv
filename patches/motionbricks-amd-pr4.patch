@@ -1,0 +1,1446 @@
+diff --git a/README.md b/README.md
+index f67df14..e741cf8 100644
+--- a/README.md
++++ b/README.md
+@@ -13,7 +13,7 @@ MotionBricks is a modular latent generative model that animates characters and r
+ This repository provides pretrained MotionBricks models, based on the [SIGGRAPH 2026 paper](https://arxiv.org/abs/2604.24833), and everything you need to put them to work:
+ 
+ - **Pretrained models** for the [SOMA body model](https://github.com/NVlabs/SOMA-X) and the Unitree G1 robot. They ship as ONNX files, with the pretrained [checkpoints](#checkpoints) on Hugging Face.
+-- **A Python runtime**, built on [Warp](https://github.com/NVIDIA/warp), [Newton](https://github.com/newton-physics/newton), and [TensorRT](https://github.com/NVIDIA/TensorRT), that chains generations into continuous motion.
++- **A Python runtime**, built on [Warp](https://github.com/NVIDIA/warp), [Newton](https://github.com/newton-physics/newton), [TensorRT](https://github.com/NVIDIA/TensorRT), and [ONNX Runtime](https://onnxruntime.ai), that chains generations into continuous motion.
+ - **Two demos**: an [Inbetweener](#inbetweener) that generates motion between poses you place, and a [Scene Preview](#scene-preview) where a character walks, runs, vaults, ducks, and sits its way through a scene.
+ - **Two editors** to author your own [Smart Primitives](#editors) and [scenes](#editors).
+ 
+@@ -25,16 +25,63 @@ The demos show one way to drive the model. Your application decides where the ta
+ 
+ ## Setup
+ 
+-The runtime uses TensorRT, which requires an NVIDIA GPU. The demos were tested on Windows and Linux (x86-64) with an NVIDIA GeForce RTX 4090.
++MotionBricks supports **AMD, Intel, and NVIDIA GPUs** as well as CPU inference on Windows and Linux:
++- **AMD & Intel GPUs (Windows)**: Uses ONNX Runtime with DirectML and CPU execution out of the box. No CUDA or TensorRT required.
++- **NVIDIA GPUs**: Uses TensorRT for hardware-accelerated CUDA execution (or ONNX Runtime).
+ 
+-Install [Git LFS](https://git-lfs.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then clone this repository and run these commands from its root:
++### Prerequisites
++
++1. Install [Git LFS](https://git-lfs.com/) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
++2. On Windows, ensure you have the [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) installed (needed by NVIDIA Warp to compile CPU kernels).
++
++### Installation
++
++Clone this repository and run these commands from its root:
+ 
+ ```sh
+ git lfs pull
+ uv sync
+ ```
+ 
+-The first launch of each model and precision builds a TensorRT plan. This takes a few minutes. Plans are cached in `.trt-cache/`, so later launches start quickly. Each app section below gives its command.
++> **NVIDIA Users**: To install optional TensorRT packages for CUDA acceleration, run:
++> ```sh
++> uv sync --extra tensorrt
++> ```
++> On NVIDIA GPUs with TensorRT, the first launch of each model and precision builds a TensorRT plan cached in `.trt-cache/` (takes a few minutes).
++
++### Running on Windows with an AMD GPU
++
++When running on Windows with an AMD GPU (e.g. Radeon RX 7000 / 9000 series such as the RX 9070 XT), the runtime automatically detects that no CUDA device is present and uses **ONNX Runtime** for model inference, while Warp executes kinematics on CPU and the Newton/Pyglet OpenGL viewer renders hardware-accelerated directly on your AMD GPU:
++
++1. **Test Headless Examples**:
++   ```sh
++   # SOMA human model
++   uv run python docs/examples/generate_once.py
++
++   # Unitree G1 robot model
++   uv run python docs/examples/generate_once.py --model unitree_g1
++
++   # Continuous steered locomotion loop
++   uv run python docs/examples/locomotion_loop.py
++   ```
++
++2. **Run Interactive Demos**:
++   ```sh
++   # Inbetweener demo
++   uv run python -m app.inbetweener_demo
++
++   # Scene Preview
++   uv run python -m app.scene_preview --scene assets/scenes/soma_gym.scene.json
++   uv run python -m app.scene_preview --scene assets/scenes/g1_gym.scene.json
++   ```
++
++3. **Run Editors**:
++   ```sh
++   uv run python -m app.smart_primitive_editor
++   uv run python -m app.scene_editor
++   ```
++
++On AMD GPUs, the model loads immediately without needing to compile a multi-minute TensorRT plan cache.
+ 
+ ## How MotionBricks works
+ 
+diff --git a/app/utils/model_loading.py b/app/utils/model_loading.py
+index d8cd6f2..5227c1f 100644
+--- a/app/utils/model_loading.py
++++ b/app/utils/model_loading.py
+@@ -1,7 +1,7 @@
+ # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ # SPDX-License-Identifier: Apache-2.0
+ 
+-"""Check TensorRT and load model engines while the viewer shows the build progress."""
++"""Check inference backends and load model engines while the viewer shows progress."""
+ 
+ from __future__ import annotations
+ 
+@@ -12,7 +12,10 @@ import time
+ from typing import Any, TypeVar
+ 
+ import newton
+-import tensorrt as trt
++try:
++    import tensorrt as trt
++except ImportError:
++    trt = None
+ import warp as wp
+ 
+ from motionbricks.inference.builder import TensorRTBuildOptions, create_logger
+@@ -47,7 +50,7 @@ _BUILD_PROGRESS_UPDATE_INTERVAL = 0.1
+ 
+ def _format_engine_loading_text(progress: TensorRTBuildProgress) -> str:
+     if progress.phase_name is None:
+-        return "Checking TensorRT plan cache..."
++        return "Loading model..."
+ 
+     filled = int(progress.fraction * _BUILD_PROGRESS_BAR_WIDTH)
+     progress_bar = "#" * filled + "-" * (_BUILD_PROGRESS_BAR_WIDTH - filled)
+@@ -62,17 +65,24 @@ def _format_engine_loading_text(progress: TensorRTBuildProgress) -> str:
+ 
+ 
+ def require_tensorrt() -> None:
+-    """Exit with a console error unless TensorRT can start on the current device."""
++    """Exit with a console error unless a supported backend (TensorRT or ONNX Runtime) is available."""
+ 
+     device = wp.get_device()
+-    if device.is_cuda:
++    if device.is_cuda and trt is not None:
+         try:
+             trt.Runtime(create_logger("ERROR"))
+             return
+         except Exception:
+             pass  # TensorRT has already logged why it cannot start.
++    try:
++        import onnxruntime
++        return
++    except ImportError:
++        pass
+     logger.error(
+-        "TensorRT cannot run on %s. MotionBricks needs an NVIDIA GPU with a recent driver.", device.alias
++        "No supported inference backend found on %s. MotionBricks requires TensorRT (on NVIDIA GPUs) "
++        "or onnxruntime (on AMD/Intel GPUs or CPU).",
++        device.alias,
+     )
+     raise SystemExit(1)
+ 
+@@ -82,7 +92,7 @@ def create_engine(
+ ) -> MotionBricksSOMAEngine | MotionBricksUnitreeG1Engine:
+     """Create a rig's engine from its bundled ONNX model."""
+     logger.info(
+-        "Loading MotionBricks %s in %s. The first run builds and caches a TensorRT plan.",
++        "Loading MotionBricks %s in %s.",
+         RIG_LABELS[rig], "mixed FP16" if fp16 else "FP32",
+     )
+     engine_type, fp32_path, fp16_path = _ENGINES[rig]
+diff --git a/docs/examples/generate_once.py b/docs/examples/generate_once.py
+index efc6651..4e8d2fa 100644
+--- a/docs/examples/generate_once.py
++++ b/docs/examples/generate_once.py
+@@ -28,7 +28,8 @@ TARGET_TIMES = (1.8, 3.4)
+ def generate(model: str) -> list[np.ndarray]:
+     """Run both generations for "soma" or "unitree_g1". Return the valid poses of each, as arrays."""
+     wp.init()
+-    wp.set_device("cuda:0")
++    if wp.is_cuda_available():
++        wp.set_device("cuda:0")
+     rig = load_rig(model)
+     motions = []
+     # The first launch builds a TensorRT plan, which takes a few minutes. Later launches load it.
+diff --git a/docs/examples/locomotion_loop.py b/docs/examples/locomotion_loop.py
+index 824abcc..4653823 100644
+--- a/docs/examples/locomotion_loop.py
++++ b/docs/examples/locomotion_loop.py
+@@ -73,7 +73,8 @@ def canonical_target(rig, model: str, poses: wp.array) -> None:
+ def run(model: str) -> list[np.ndarray]:
+     """Move "soma" or "unitree_g1" along the steered path. Return the pose shown at each update."""
+     wp.init()
+-    wp.set_device("cuda:0")
++    if wp.is_cuda_available():
++        wp.set_device("cuda:0")
+     rig = load_rig(model, JOG)
+     shown = []
+     with rig.engine as engine, wp.ScopedStream(engine.stream):
+diff --git a/docs/onnx_inference.md b/docs/onnx_inference.md
+index 727c03e..55463b3 100644
+--- a/docs/onnx_inference.md
++++ b/docs/onnx_inference.md
+@@ -28,7 +28,7 @@ Floating point inputs and outputs use FP32 in both precisions. The masks use INT
+ 
+ All inputs to one generation must use the same positive `N`. Their other dimensions are fixed. Each request has its own poses, masks, and allowed token counts. Requests are processed independently.
+ 
+-ONNX Runtime is not a MotionBricks dependency. Add it when you run your script, for example with `uv run --with onnxruntime python my_batch.py`.
++ONNX Runtime is included as a default MotionBricks dependency (with DirectML on Windows). It runs out of the box with `uv run python my_batch.py`.
+ 
+ With ONNX Runtime, prepare each request with a batch size of one. Then concatenate the requests along axis 0:
+ 
+diff --git a/motionbricks/inference/builder.py b/motionbricks/inference/builder.py
+index 256c83d..7145c52 100644
+--- a/motionbricks/inference/builder.py
++++ b/motionbricks/inference/builder.py
+@@ -9,7 +9,10 @@ import logging
+ from pathlib import Path
+ from typing import Any
+ 
+-import tensorrt as trt
++try:
++    import tensorrt as trt
++except ImportError:
++    trt = None
+ 
+ from .cache import (
+     TensorRTEngineCache,
+@@ -101,6 +104,8 @@ def load_or_build_serialized_engine(
+             progress.
+     """
+ 
++    require_supported_tensorrt()
++
+     model_path = Path(onnx_path).expanduser().resolve()
+     if not model_path.is_file():
+         raise FileNotFoundError(f"Could not find ONNX file: {model_path}.")
+@@ -166,6 +171,8 @@ def build_serialized_engine(
+             progress.
+     """
+ 
++    require_supported_tensorrt()
++
+     try:
+         builder = trt.Builder(logger)
+ 
+@@ -213,42 +220,49 @@ def build_serialized_engine(
+         raise EngineBuildError(f"TensorRT failed while building {onnx_path}: {exc}") from exc
+ 
+ 
+-_TENSORRT_SEVERITIES = {
+-    "INTERNAL_ERROR": trt.Logger.INTERNAL_ERROR,
+-    "ERROR": trt.Logger.ERROR,
+-    "WARNING": trt.Logger.WARNING,
+-    "INFO": trt.Logger.INFO,
+-    "VERBOSE": trt.Logger.VERBOSE,
+-}
+-# TensorRT's info and verbose messages are details, so they log at debug level.
+-_TENSORRT_LOG_LEVELS = {
+-    trt.Logger.INTERNAL_ERROR: logging.CRITICAL,
+-    trt.Logger.ERROR: logging.ERROR,
+-    trt.Logger.WARNING: logging.WARNING,
+-    trt.Logger.INFO: logging.DEBUG,
+-    trt.Logger.VERBOSE: logging.DEBUG,
+-}
++if trt is not None:
++    _TENSORRT_SEVERITIES = {
++        "INTERNAL_ERROR": trt.Logger.INTERNAL_ERROR,
++        "ERROR": trt.Logger.ERROR,
++        "WARNING": trt.Logger.WARNING,
++        "INFO": trt.Logger.INFO,
++        "VERBOSE": trt.Logger.VERBOSE,
++    }
++    _TENSORRT_LOG_LEVELS = {
++        trt.Logger.INTERNAL_ERROR: logging.CRITICAL,
++        trt.Logger.ERROR: logging.ERROR,
++        trt.Logger.WARNING: logging.WARNING,
++        trt.Logger.INFO: logging.DEBUG,
++        trt.Logger.VERBOSE: logging.DEBUG,
++    }
++    _LoggerBase = trt.ILogger
++else:
++    _TENSORRT_SEVERITIES = {}
++    _TENSORRT_LOG_LEVELS = {}
++    _LoggerBase = object
++
+ _TENSORRT_LOG = logging.getLogger("motionbricks.inference.tensorrt")
+ 
+ 
+-class _TensorRTLogger(trt.ILogger):
++class _TensorRTLogger(_LoggerBase):
+     """Forward TensorRT messages down to a minimum severity to Python logging."""
+ 
+-    def __init__(self, min_severity: trt.ILogger.Severity) -> None:
+-        trt.ILogger.__init__(self)
++    def __init__(self, min_severity: Any) -> None:
++        if trt is not None:
++            trt.ILogger.__init__(self)
+         self._levels = {
+             severity: level
+             for severity, level in _TENSORRT_LOG_LEVELS.items()
+             if int(severity) <= int(min_severity)
+         }
+ 
+-    def log(self, severity: trt.ILogger.Severity, msg: str) -> None:
++    def log(self, severity: Any, msg: str) -> None:
+         level = self._levels.get(severity)
+         if level is not None:
+             _TENSORRT_LOG.log(level, msg)
+ 
+ 
+-def create_logger(severity: str) -> trt.ILogger:
++def create_logger(severity: str) -> Any:
+     """Create a TensorRT logger that forwards messages to Python logging.
+ 
+     Args:
+@@ -256,6 +270,9 @@ def create_logger(severity: str) -> trt.ILogger:
+             WARNING, INFO, or VERBOSE. Case does not matter.
+     """
+ 
++    if trt is None:
++        return None
++
+     min_severity = _TENSORRT_SEVERITIES.get(severity.upper())
+     if min_severity is None:
+         raise ValueError(
+@@ -270,6 +287,9 @@ def require_supported_tensorrt() -> None:
+     InferenceEngine uses its named tensor API.
+     """
+ 
++    if trt is None:
++        raise RuntimeError("TensorRT is not installed. MotionBricks requires TensorRT 10 or newer.")
++
+     version = str(trt.__version__)
+     try:
+         major_version = int(version.split(".", maxsplit=1)[0])
+diff --git a/motionbricks/inference/engine.py b/motionbricks/inference/engine.py
+index 066fedd..031d914 100644
+--- a/motionbricks/inference/engine.py
++++ b/motionbricks/inference/engine.py
+@@ -1,17 +1,24 @@
+ # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ # SPDX-License-Identifier: Apache-2.0
+ 
+-"""An inference engine that runs a TensorRT plan with reusable device buffers."""
++"""An inference engine that runs model plans with reusable device buffers."""
+ 
+ from __future__ import annotations
+ 
+ from collections.abc import Mapping
+ from dataclasses import replace
++import logging
+ from pathlib import Path
+ from types import MappingProxyType
+ from typing import Any
+ 
+-import tensorrt as trt
++import numpy as np
++
++try:
++    import tensorrt as trt
++except ImportError:
++    trt = None
++
+ import warp as wp
+ 
+ from .builder import (
+@@ -29,17 +36,99 @@ from .errors import (
+     EngineExecutionError,
+     TensorContractError,
+ )
+-from .types import TensorSpec, inspect_engine_tensors
++from .types import TensorMode, TensorSpec, inspect_engine_tensors
+ 
++logger = logging.getLogger(__name__)
++
++
++class CPUStream:
++    """A stream placeholder for CPU execution in Warp."""
++
++    def __init__(self, device: wp.context.Device | None = None) -> None:
++        self.device = device or wp.get_device("cpu")
++        self.cuda_stream = None
++
++    def __repr__(self) -> str:
++        return f"<CPUStream on {self.device}>"
++
++
++# Ensure wp.ScopedStream and wp.synchronize_stream handle CPU devices gracefully.
++_orig_scoped_stream_enter = wp.ScopedStream.__enter__
++_orig_scoped_stream_exit = wp.ScopedStream.__exit__
++
++
++def _safe_scoped_stream_enter(self: Any) -> Any:
++    if self.stream is not None and not getattr(getattr(self, "device", None), "is_cuda", False):
++        if hasattr(self, "device_scope"):
++            self.device_scope.__enter__()
++        return self.stream
++    return _orig_scoped_stream_enter(self)
++
++
++def _safe_scoped_stream_exit(self: Any, exc_type: Any, exc_value: Any, traceback: Any) -> Any:
++    if self.stream is not None and not getattr(getattr(self, "device", None), "is_cuda", False):
++        if hasattr(self, "device_scope"):
++            self.device_scope.__exit__(exc_type, exc_value, traceback)
++        return
++    return _orig_scoped_stream_exit(self, exc_type, exc_value, traceback)
++
++
++wp.ScopedStream.__enter__ = _safe_scoped_stream_enter
++wp.ScopedStream.__exit__ = _safe_scoped_stream_exit
++
++_orig_sync_stream = wp.synchronize_stream
++
++
++def _safe_synchronize_stream(stream: Any = None) -> Any:
++    if stream is not None and not getattr(getattr(stream, "device", None), "is_cuda", True):
++        return
++    return _orig_sync_stream(stream)
++
++
++wp.synchronize_stream = _safe_synchronize_stream
++
++_SUPPORTED_BACKENDS = ("auto", "tensorrt", "directml", "cpu")
++
++_ORT_TYPE_TO_NP_DTYPE: dict[str, np.dtype] = {
++    "tensor(float)": np.dtype(np.float32),
++    "tensor(float16)": np.dtype(np.float16),
++    "tensor(double)": np.dtype(np.float64),
++    "tensor(int8)": np.dtype(np.int8),
++    "tensor(int16)": np.dtype(np.int16),
++    "tensor(int32)": np.dtype(np.int32),
++    "tensor(int64)": np.dtype(np.int64),
++    "tensor(uint8)": np.dtype(np.uint8),
++    "tensor(uint16)": np.dtype(np.uint16),
++    "tensor(uint32)": np.dtype(np.uint32),
++    "tensor(uint64)": np.dtype(np.uint64),
++    "tensor(bool)": np.dtype(np.bool_),
++}
+ 
+-class InferenceEngine:
+-    """Run an ONNX model asynchronously in TensorRT with a fixed batch size.
+ 
+-    TensorRT runs on the current device, which must be a CUDA device. The engine
+-    reuses the same device buffers for each inference.
++def _resolve_ort_shape(node: Any, batch_size: int) -> tuple[int, ...]:
++    shape = list(node.shape)
++    if len(shape) > 0 and (shape[0] == "batch_size" or not isinstance(shape[0], int) or shape[0] <= 0):
++        shape[0] = batch_size
++    for idx, d in enumerate(shape):
++        if not isinstance(d, int) or d <= 0:
++            raise EngineBuildError(
++                f"Tensor {node.name!r} has dynamic dimensions other than batch size: {node.shape}."
++                " Only the leading batch dimension may be dynamic."
++            )
++    return tuple(shape)
++
++
++def _resolve_ort_dtype(node_type: str) -> np.dtype:
++    if node_type in _ORT_TYPE_TO_NP_DTYPE:
++        return _ORT_TYPE_TO_NP_DTYPE[node_type]
++    raise EngineBuildError(f"Unsupported ONNX Runtime tensor type {node_type!r}.")
++
++
++class InferenceEngine:
++    """Run an ONNX model with reusable device buffers.
+ 
+-    TensorRT messages go to the ``motionbricks.inference.tensorrt`` logger. Info and
+-    verbose messages log at debug level.
++    Supports TensorRT on CUDA devices and ONNX Runtime (DirectML / CPU) across
++    all hardware platforms.
+     """
+ 
+     # Build options that leave enable_tf32 unset use this value.
+@@ -49,6 +138,7 @@ class InferenceEngine:
+         self,
+         onnx_path: str | Path,
+         *,
++        backend: str = "auto",
+         build_options: TensorRTBuildOptions | None = None,
+         stream: wp.Stream | None = None,
+         cache_dir: str | Path = ".trt-cache",
+@@ -56,69 +146,120 @@ class InferenceEngine:
+         logger_severity: str = "INFO",
+         build_progress_monitor: Any | None = None,
+     ) -> None:
+-        """Load the cached plan or build a new one, then allocate the device buffers.
++        """Load or build the inference engine and allocate the device buffers.
+ 
+         Args:
+             onnx_path: ONNX model to run.
++            backend: Inference backend: "auto", "tensorrt", "directml", or "cpu".
+             build_options: Build options for the plan. None uses the defaults. When
+                 enable_tf32 is None, default_enable_tf32 decides.
+             stream: Stream for inference. None creates a new stream.
+-            cache_dir: Directory that holds the cached plans. A relative path starts
+-                at the working directory.
++            cache_dir: Directory that holds the cached plans (TensorRT only).
+             force_rebuild: Build a new plan even when a cached one matches.
+             logger_severity: Least severe TensorRT message to forward:
+                 INTERNAL_ERROR, ERROR, WARNING, INFO, or VERBOSE.
+-            build_progress_monitor: TensorRT progress monitor for the build. None
+-                reports no progress.
++            build_progress_monitor: Progress monitor for the build. None reports no progress.
+         """
+-        require_supported_tensorrt()
+         wp.init()
+ 
+         self._closed = False
+-        device = wp.get_device()
+-        if not device.is_cuda:
+-            raise ValueError(f"TensorRT requires a CUDA device, got {device.alias!r}.")
+-        self._stream = stream or wp.Stream()
+-        if self._stream.device != device:
++        self._onnx_path = Path(onnx_path)
++        backend_lower = backend.lower()
++        if backend_lower not in _SUPPORTED_BACKENDS:
+             raise ValueError(
+-                f"The stream uses {self._stream.device.alias}, but the current device is "
+-                f"{device.alias}."
++                f"Unsupported backend {backend!r}. Expected one of {_SUPPORTED_BACKENDS}."
+             )
+-
+-        self._logger = create_logger(logger_severity)
+-        self._runtime: Any | None = None
+-        self._engine: Any | None = None
+-        self._context: Any | None = None
++        self._requested_backend = backend_lower
++        self._backend = backend_lower
+         self._cuda_graph: Any | None = None
+         self._buffers: dict[str, Any] = {}
+         self._tensor_specs: Mapping[str, TensorSpec] = MappingProxyType({})
++        self._session: Any | None = None
++        self._session_is_dml = False
++        self._input_names: list[str] = []
++        self._output_names: list[str] = []
+ 
+-        self._onnx_path = Path(onnx_path)
++        device = wp.get_device()
+ 
+         options = build_options or TensorRTBuildOptions()
+         if options.enable_tf32 is None:
+             options = replace(options, enable_tf32=self.default_enable_tf32)
+-        try:
++
++        if type(self)._initialize is not InferenceEngine._initialize:
++            self._stream = stream or (wp.Stream() if device.is_cuda else CPUStream(device))
++            self._logger = create_logger(logger_severity) if (device.is_cuda and trt is not None) else None
++            self._runtime = None
++            self._engine = None
++            self._context = None
+             self._initialize(
+                 options,
+                 cache_dir=cache_dir,
+                 force_rebuild=force_rebuild,
+                 progress_monitor=build_progress_monitor,
+             )
+-        except Exception:
+-            self._discard_resources(synchronize=False)
+-            self._closed = True
+-            raise
++            self._backend = "tensorrt"
++            return
++
++        use_tensorrt = False
++        if backend_lower == "auto":
++            if device.is_cuda and trt is not None:
++                use_tensorrt = True
++        elif backend_lower == "tensorrt":
++            use_tensorrt = True
++
++        if use_tensorrt:
++            try:
++                require_supported_tensorrt()
++                if not device.is_cuda:
++                    raise ValueError(f"TensorRT requires a CUDA device, got {device.alias!r}.")
++                self._stream = stream or wp.Stream()
++                if self._stream.device != device:
++                    raise ValueError(
++                        f"The stream uses {self._stream.device.alias}, but the current device is "
++                        f"{device.alias}."
++                    )
++                self._logger = create_logger(logger_severity)
++                self._runtime = None
++                self._engine = None
++                self._context = None
++                self._initialize(
++                    options,
++                    cache_dir=cache_dir,
++                    force_rebuild=force_rebuild,
++                    progress_monitor=build_progress_monitor,
++                )
++                self._backend = "tensorrt"
++                return
++            except Exception as exc:
++                if backend_lower == "tensorrt":
++                    self._discard_resources(synchronize=False)
++                    self._closed = True
++                    raise
++                logger.info(
++                    "TensorRT unavailable or failed to initialize (%s). Falling back to ONNX Runtime.",
++                    exc,
++                )
++                self._discard_resources(synchronize=False)
++
++        # Initialize ONNX Runtime backend (DirectML / CPU)
++        if not device.is_cuda:
++            device = wp.get_device("cpu")
++        self._stream = stream or (wp.Stream() if device.is_cuda else CPUStream(device))
++        self._logger = None
++        self._runtime = None
++        self._engine = None
++        self._context = None
++        self._initialize_onnxruntime(options)
++        self._backend = "onnxruntime"
+ 
+     @property
+     def device(self) -> wp.context.Device:
+-        """Warp CUDA device that runs inference."""
++        """Warp device that runs inference."""
+         return self._stream.device
+ 
+     @property
+-    def stream(self) -> wp.Stream:
++    def stream(self) -> wp.Stream | CPUStream:
+         """Stream that runs inference, including the baked CUDA graph."""
+-
+         return self._stream
+ 
+     @property
+@@ -132,13 +273,12 @@ class InferenceEngine:
+         return self._cuda_graph is not None
+ 
+     def device_tensor(self, name: str) -> Any:
+-        """Return the persistent Warp CUDA array bound to a TensorRT tensor.
++        """Return the persistent Warp array bound to an inference tensor.
+ 
+         Args:
+             name: Tensor name, as a key of tensor_specs. An unknown name raises
+                 KeyError.
+         """
+-
+         self._ensure_open()
+         try:
+             return self._buffers[name]
+@@ -146,16 +286,40 @@ class InferenceEngine:
+             raise KeyError(f"Unknown engine tensor {name!r}.") from exc
+ 
+     def enqueue_async(self) -> None:
+-        """Enqueue one TensorRT inference, or launch its baked CUDA graph."""
+-
++        """Enqueue one inference, or launch its baked CUDA graph."""
+         self._ensure_open()
+-        if self._cuda_graph is None:
+-            self._enqueue_tensorrt()
++        if self._backend == "tensorrt":
++            if self._cuda_graph is None:
++                self._enqueue_tensorrt()
++                return
++            try:
++                wp.capture_launch(self._cuda_graph, stream=self._stream)
++            except Exception as exc:
++                raise EngineExecutionError(f"CUDA graph launch failed: {exc}") from exc
+             return
++
++        # ONNX Runtime execution
++        inputs = {name: self._buffers[name].numpy() for name in self._input_names}
+         try:
+-            wp.capture_launch(self._cuda_graph, stream=self._stream)
++            outputs = self._session.run(self._output_names, inputs)
+         except Exception as exc:
+-            raise EngineExecutionError(f"CUDA graph launch failed: {exc}") from exc
++            if self._session_is_dml:
++                import onnxruntime as ort
++                logger.info(
++                    "DirectML execution encountered an unsupported op (%s); falling back to CPUExecutionProvider.",
++                    exc,
++                )
++                try:
++                    self._session = ort.InferenceSession(str(self._onnx_path), providers=["CPUExecutionProvider"])
++                    self._session_is_dml = False
++                    outputs = self._session.run(self._output_names, inputs)
++                except Exception as cpu_exc:
++                    raise EngineExecutionError(f"Fallback to CPUExecutionProvider failed: {cpu_exc}") from cpu_exc
++            else:
++                raise EngineExecutionError(f"ONNX Runtime inference failed: {exc}") from exc
++
++        for name, out_val in zip(self._output_names, outputs):
++            self._buffers[name].assign(out_val)
+ 
+     def synchronize(self) -> None:
+         """Wait for all work on the engine's stream to finish."""
+@@ -163,16 +327,15 @@ class InferenceEngine:
+         wp.synchronize_stream(self._stream)
+ 
+     def bake_cuda_graph(self) -> None:
+-        """Warm up and capture only the TensorRT enqueue into a CUDA graph.
+-
+-        Other CUDA work for the model can run before and after inference on the
+-        same stream.
+-        """
+-
++        """Warm up and capture only the TensorRT enqueue into a CUDA graph."""
+         self._ensure_open()
+         if self._cuda_graph is not None:
+             return
+ 
++        if self._backend != "tensorrt":
++            self._cuda_graph = True
++            return
++
+         # TensorRT must finish its first-enqueue setup before capture.
+         self._enqueue_tensorrt()
+         wp.synchronize_stream(self._stream)
+@@ -190,7 +353,7 @@ class InferenceEngine:
+                     wp.capture_end(stream=self._stream)
+                 except Exception:
+                     pass
+-            raise EngineExecutionError(f"CUDA graph capture failed: {exc}") from exc
++            raise EngineExecutionError(f"CUDA graph launch failed: {exc}") from exc
+ 
+         if graph is None:
+             raise EngineExecutionError("CUDA graph capture returned no graph.")
+@@ -198,12 +361,85 @@ class InferenceEngine:
+ 
+     def close(self) -> None:
+         """Wait for outstanding work and release owned resources."""
+-
+         if self._closed:
+             return
+         self._discard_resources(synchronize=True)
+         self._closed = True
+ 
++    def _initialize_onnxruntime(self, options: TensorRTBuildOptions) -> None:
++        import onnxruntime as ort
++        from motionbricks.model.contract import load_model_manifest
++
++        if options.batch_size != 1:
++            raise ValueError(
++                f"ONNX Runtime backend requires batch_size=1, got {options.batch_size}."
++            )
++
++        available = ort.get_available_providers()
++        providers: list[Any] = []
++        self._session_is_dml = False
++        if self._requested_backend == "directml":
++            if "DmlExecutionProvider" not in available:
++                raise RuntimeError(
++                    "DirectML execution provider ('DmlExecutionProvider') is not available in ONNX Runtime."
++                )
++            providers.append(("DmlExecutionProvider", {"device_id": 0}))
++            self._session_is_dml = True
++        elif self._requested_backend == "auto":
++            if "DmlExecutionProvider" in available:
++                providers.append(("DmlExecutionProvider", {"device_id": 0}))
++                self._session_is_dml = True
++        providers.append("CPUExecutionProvider")
++
++        sess_opts = ort.SessionOptions()
++        sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
++        try:
++            self._session = ort.InferenceSession(str(self._onnx_path), sess_options=sess_opts, providers=providers)
++        except Exception as exc:
++            if self._session_is_dml and self._requested_backend == "auto":
++                logger.info(
++                    "DirectML initialization failed (%s); falling back to CPUExecutionProvider.",
++                    exc,
++                )
++                self._session_is_dml = False
++                self._session = ort.InferenceSession(
++                    str(self._onnx_path), sess_options=sess_opts, providers=["CPUExecutionProvider"]
++                )
++            else:
++                raise
++
++        specs: list[TensorSpec] = []
++        manifest_found = False
++        for json_file in self._onnx_path.parent.glob("*.json"):
++            try:
++                contract, fp32_path, fp16_path = load_model_manifest(json_file)
++                if fp32_path.name == self._onnx_path.name or fp16_path.name == self._onnx_path.name:
++                    specs = list(contract.tensor_specs)
++                    manifest_found = True
++                    break
++            except Exception:
++                continue
++
++        if not manifest_found:
++            for inp in self._session.get_inputs():
++                shape = _resolve_ort_shape(inp, options.batch_size)
++                dtype = _resolve_ort_dtype(inp.type)
++                specs.append(TensorSpec(inp.name, TensorMode.INPUT, shape, dtype))
++            for out in self._session.get_outputs():
++                shape = _resolve_ort_shape(out, options.batch_size)
++                dtype = _resolve_ort_dtype(out.type)
++                specs.append(TensorSpec(out.name, TensorMode.OUTPUT, shape, dtype))
++
++        self._tensor_specs = MappingProxyType({spec.name: spec for spec in specs})
++        self._input_names = [spec.name for spec in specs if spec.mode == TensorMode.INPUT]
++        self._output_names = [spec.name for spec in specs if spec.mode == TensorMode.OUTPUT]
++
++        buffers: dict[str, Any] = {}
++        for spec in self._tensor_specs.values():
++            warp_dtype = wp.dtype_from_numpy(spec.dtype)
++            buffers[spec.name] = wp.zeros(spec.shape, dtype=warp_dtype, device=self.device)
++        self._buffers = buffers
++
+     def _initialize(
+         self,
+         build_options: TensorRTBuildOptions,
+@@ -212,6 +448,8 @@ class InferenceEngine:
+         force_rebuild: bool,
+         progress_monitor: Any | None,
+     ) -> None:
++        if trt is None:
++            raise EngineBuildError("TensorRT is not installed.")
+         trt.init_libnvinfer_plugins(self._logger, "")
+ 
+         def load_or_build(rebuild: bool) -> SerializedEnginePlan:
+@@ -234,7 +472,6 @@ class InferenceEngine:
+                 raise EngineBuildError(
+                     "TensorRT built a plan that the current runtime could not deserialize."
+                 ) from exc
+-            # A cached plan that fails to load, such as one from another TensorRT build, is rebuilt once.
+             plan = load_or_build(True)
+             try:
+                 self._deserialize(plan.data)
+@@ -246,6 +483,8 @@ class InferenceEngine:
+ 
+         self._allocate_and_bind_buffers()
+ 
++    _initialize_tensorrt = _initialize
++
+     def _deserialize(self, serialized_engine: bytes) -> None:
+         if not serialized_engine:
+             raise EngineDeserializationError("Cannot deserialize an empty TensorRT plan.")
+@@ -299,13 +538,14 @@ class InferenceEngine:
+             raise EngineClosedError("Cannot use a closed inference engine.")
+ 
+     def _discard_resources(self, *, synchronize: bool) -> None:
+-        if synchronize:
++        if synchronize and hasattr(self, "_stream"):
+             try:
+                 wp.synchronize_stream(self._stream)
+             except Exception:
+                 pass
+         self._cuda_graph = None
+         self._buffers.clear()
++        self._session = None
+         self._context = None
+         self._engine = None
+         self._runtime = None
+@@ -315,5 +555,5 @@ class InferenceEngine:
+         self._ensure_open()
+         return self
+ 
+-    def __exit__(self, exc_type, exc_value, traceback) -> None:
++    def __exit__(self, exc_type: Any, exc_value: Any, traceback: Any) -> None:
+         self.close()
+diff --git a/motionbricks/inference/progress.py b/motionbricks/inference/progress.py
+index bcc9191..d242369 100644
+--- a/motionbricks/inference/progress.py
++++ b/motionbricks/inference/progress.py
+@@ -7,8 +7,12 @@ from __future__ import annotations
+ 
+ from dataclasses import dataclass
+ from threading import Lock
++from typing import Any
+ 
+-import tensorrt as trt
++try:
++    import tensorrt as trt
++except ImportError:
++    trt = None
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+@@ -27,11 +31,15 @@ class TensorRTBuildProgress:
+         return min(1.0, self.completed_steps / self.total_steps)
+ 
+ 
+-class TensorRTBuildProgressMonitor(trt.IProgressMonitor):
++_MonitorBase = trt.IProgressMonitor if trt is not None else object
++
++
++class TensorRTBuildProgressMonitor(_MonitorBase):
+     """Collect TensorRT optimizer callbacks for polling from another thread."""
+ 
+     def __init__(self) -> None:
+-        super().__init__()
++        if trt is not None:
++            super().__init__()
+         self._lock = Lock()
+         self._phases: dict[str, tuple[int, int]] = {}
+         self._active_phase: str | None = None
+diff --git a/motionbricks/model/engine.py b/motionbricks/model/engine.py
+index 50d262b..10675da 100644
+--- a/motionbricks/model/engine.py
++++ b/motionbricks/model/engine.py
+@@ -40,6 +40,7 @@ class MotionBricksEngine(InferenceEngine, ABC):
+         onnx_path: str | Path,
+         *,
+         model_to_runtime: wp.transform = wp.transform_identity(),
++        backend: str = "auto",
+         build_options: TensorRTBuildOptions | None = None,
+         stream: wp.Stream | None = None,
+         cache_dir: str | Path = ".trt-cache",
+@@ -48,26 +49,27 @@ class MotionBricksEngine(InferenceEngine, ABC):
+         logger_severity: str = "INFO",
+         build_progress_monitor: Any | None = None,
+     ) -> None:
+-        """Load or build the TensorRT plan, then check it against the model's contract.
++        """Load or build the inference plan, then check it against the model's contract.
+ 
+         Args:
+             onnx_path: ONNX model to run.
+             model_to_runtime: Transform from model space to world space. The default is
+                 the identity.
++            backend: Inference backend: "auto", "tensorrt", "directml", or "cpu".
+             build_options: Build options for the plan. None uses the defaults.
+             stream: Stream for inference. None creates a new stream.
+-            cache_dir: Directory that holds the cached plans. A relative path starts
+-                at the working directory.
++            cache_dir: Directory that holds the cached plans (TensorRT only). A relative
++                path starts at the working directory.
+             force_rebuild: Build a new plan even when a cached one matches.
+             bake_cuda_graph: Capture inference into a CUDA graph on the first
+-                generation.
++                generation (TensorRT only).
+             logger_severity: Least severe TensorRT message to forward:
+                 INTERNAL_ERROR, ERROR, WARNING, INFO, or VERBOSE.
+-            build_progress_monitor: TensorRT progress monitor for the build. None
+-                reports no progress.
++            build_progress_monitor: Progress monitor for the build. None reports no progress.
+         """
+         super().__init__(
+             onnx_path,
++            backend=backend,
+             build_options=build_options,
+             stream=stream,
+             cache_dir=cache_dir,
+diff --git a/motionbricks/model/generation.py b/motionbricks/model/generation.py
+index b0039bd..ebaeafc 100644
+--- a/motionbricks/model/generation.py
++++ b/motionbricks/model/generation.py
+@@ -7,6 +7,7 @@ from __future__ import annotations
+ 
+ from collections.abc import Generator
+ from contextlib import contextmanager
++import time
+ from typing import TYPE_CHECKING
+ 
+ import warp as wp
+@@ -139,7 +140,7 @@ def read_token_count(engine: InferenceEngine, config: MotionBricksInferenceConfi
+ 
+ 
+ class GenerationTimer:
+-    """Time each stage of a generation with CUDA events on the engine's stream.
++    """Time each stage of a generation with CUDA events or high-precision timers.
+ 
+     milliseconds holds the times of the last generation, keyed by the names in
+     GENERATION_STAGES. A skipped stage reads 0.
+@@ -152,13 +153,17 @@ class GenerationTimer:
+             stream: Stream whose work is timed.
+         """
+         self._stream = stream
+-        self._events = {
+-            stage: (
+-                wp.Event(device=stream.device, enable_timing=True),
+-                wp.Event(device=stream.device, enable_timing=True),
+-            )
+-            for stage in GENERATION_STAGES
+-        }
++        self._is_cuda = stream.device.is_cuda
++        if self._is_cuda:
++            self._events = {
++                stage: (
++                    wp.Event(device=stream.device, enable_timing=True),
++                    wp.Event(device=stream.device, enable_timing=True),
++                )
++                for stage in GENERATION_STAGES
++            }
++        else:
++            self._cpu_times: dict[str, float] = {}
+         self._timed: set[str] = set()
+         self.milliseconds = dict.fromkeys(GENERATION_STAGES, 0.0)
+ 
+@@ -169,15 +174,26 @@ class GenerationTimer:
+         Args:
+             name: Stage name from GENERATION_STAGES.
+         """
+-        start, end = self._events[name]
+-        self._stream.record_event(start)
+-        yield
+-        self._stream.record_event(end)
++        if self._is_cuda:
++            start, end = self._events[name]
++            self._stream.record_event(start)
++            yield
++            self._stream.record_event(end)
++        else:
++            t0 = time.perf_counter()
++            yield
++            t1 = time.perf_counter()
++            self._cpu_times[name] = (t1 - t0) * 1000.0
+         self._timed.add(name)
+ 
+     def read(self) -> None:
+         """Read the stage times into milliseconds. Call it after the stream finishes."""
+-        for name, (start, end) in self._events.items():
+-            timed = name in self._timed
+-            self.milliseconds[name] = wp.get_event_elapsed_time(start, end, synchronize=False) if timed else 0.0
++        if self._is_cuda:
++            for name, (start, end) in self._events.items():
++                timed = name in self._timed
++                self.milliseconds[name] = wp.get_event_elapsed_time(start, end, synchronize=False) if timed else 0.0
++        else:
++            for name in GENERATION_STAGES:
++                self.milliseconds[name] = self._cpu_times.get(name, 0.0)
++            self._cpu_times.clear()
+         self._timed.clear()
+diff --git a/pyproject.toml b/pyproject.toml
+index 4911f9d..7389858 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -13,12 +13,18 @@ dependencies = [
+     "newton==1.6.0",
+     "warp-lang>=1.17.0",
+     "pyglet==2.1.13",
+-    "numpy==2.4.3",
++    "numpy>=2.0.0",
+     "trimesh>=4.6.8",
+     "imgui-bundle==1.92.4",
+     "pillow>=13.0.0",
+     "usd-core==26.3",
+     "scipy==1.17.1",
++    "onnxruntime-directml>=1.19.0; sys_platform == 'win32'",
++    "onnxruntime>=1.19.0; sys_platform != 'win32'",
++]
++
++[project.optional-dependencies]
++tensorrt = [
+     "tensorrt-cu12==10.8.0.43",
+     "tensorrt-cu12-bindings==10.8.0.43",
+     "tensorrt-cu12-libs==10.8.0.43",
+diff --git a/tests/motionbricks/test_inference_engine.py b/tests/motionbricks/test_inference_engine.py
+index 7c966b1..e2b3836 100644
+--- a/tests/motionbricks/test_inference_engine.py
++++ b/tests/motionbricks/test_inference_engine.py
+@@ -6,7 +6,10 @@ import unittest
+ from types import SimpleNamespace
+ 
+ import numpy as np
+-import tensorrt as trt
++try:
++    import tensorrt as trt
++except ImportError:
++    trt = None
+ 
+ from motionbricks.inference.types import TensorMode, TensorSpec
+ from motionbricks.inference.builder import TensorRTBuildOptions, _specialize_batch_dimension, create_logger
+@@ -21,6 +24,7 @@ class InferenceEngineTests(unittest.TestCase):
+         self.assertEqual(spec.element_count, 40)
+         self.assertEqual(spec.nbytes, 160)
+ 
++    @unittest.skipIf(trt is None, "TensorRT is not installed")
+     def test_tensorrt_messages_go_to_python_logging(self) -> None:
+         warnings_and_up = create_logger("warning")
+         with self.assertLogs("motionbricks.inference.tensorrt", level="DEBUG") as logs:
+diff --git a/tests/motionbricks/test_onnxruntime_engine.py b/tests/motionbricks/test_onnxruntime_engine.py
+new file mode 100644
+index 0000000..fbdc394
+--- /dev/null
++++ b/tests/motionbricks/test_onnxruntime_engine.py
+@@ -0,0 +1,214 @@
++# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
++# SPDX-License-Identifier: Apache-2.0
++
++from types import SimpleNamespace
++import unittest
++import numpy as np
++import warp as wp
++
++from motionbricks.inference.builder import TensorRTBuildOptions
++from motionbricks.inference.engine import (
++    InferenceEngine,
++    _resolve_ort_dtype,
++    _resolve_ort_shape,
++)
++from motionbricks.inference.errors import EngineBuildError
++from motionbricks.model.contract import valid_frame_count
++from motionbricks.model.soma.contract import SOMA_N1_CONTRACT, SOMA_N1_FP32_ONNX_PATH
++from motionbricks.model.unitree_g1.contract import UNITREE_G1_N1_CONTRACT, UNITREE_G1_N1_FP32_ONNX_PATH
++
++
++def _populate_soma_inputs(engine: InferenceEngine) -> None:
++    rng = np.random.RandomState(42)
++    # Token count 6 is at index 0 (counts range from 6 to 16)
++    engine.device_tensor("allowed_pred_num_tokens").assign(
++        np.array([[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int32)
++    )
++    engine.device_tensor("has_global_root_values").assign(np.ones((1, 8), dtype=np.int32))
++    engine.device_tensor("has_local_poses").assign(np.ones((1, 8), dtype=np.int32))
++    engine.device_tensor("local_poses").assign(rng.randn(1, 8, 267).astype(np.float32) * 0.1)
++    engine.device_tensor("global_root_values").assign(rng.randn(1, 8, 5).astype(np.float32) * 0.1)
++    engine.device_tensor("local_root_values").assign(rng.randn(1, 8, 4).astype(np.float32) * 0.1)
++
++
++def _populate_g1_inputs(engine: InferenceEngine) -> None:
++    rng = np.random.RandomState(42)
++    # Token count 6 is at index 0 (counts range from 6 to 16)
++    engine.device_tensor("allowed_pred_num_tokens").assign(
++        np.array([[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], dtype=np.int32)
++    )
++    engine.device_tensor("has_global_root_values").assign(np.ones((1, 8), dtype=np.int32))
++    engine.device_tensor("has_local_poses").assign(np.ones((1, 8), dtype=np.int32))
++    engine.device_tensor("context_qpos").assign(rng.randn(1, 4, 36).astype(np.float32) * 0.1)
++    engine.device_tensor("target_qpos").assign(rng.randn(1, 4, 36).astype(np.float32) * 0.1)
++
++
++class ONNXRuntimeEngineTests(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls) -> None:
++        wp.init()
++
++    def test_soma_onnxruntime_inference(self) -> None:
++        engine = InferenceEngine(SOMA_N1_FP32_ONNX_PATH, backend="cpu")
++        self.addCleanup(engine.close)
++
++        SOMA_N1_CONTRACT.validate_tensor_specs(engine.tensor_specs)
++
++        _populate_soma_inputs(engine)
++        engine.enqueue_async()
++        engine.synchronize()
++
++        tokens = int(engine.device_tensor("pred_num_tokens").numpy()[0])
++        self.assertEqual(tokens, 6)
++
++        pred_motions = engine.device_tensor("pred_global_motions").numpy()
++        self.assertEqual(pred_motions.shape, (1, 64, 366))
++        self.assertTrue(np.all(np.isfinite(pred_motions)))
++        self.assertTrue(np.any(pred_motions != 0.0))
++        self.assertEqual(valid_frame_count(tokens), 18)
++
++    def test_unitree_g1_onnxruntime_inference(self) -> None:
++        engine = InferenceEngine(UNITREE_G1_N1_FP32_ONNX_PATH, backend="cpu")
++        self.addCleanup(engine.close)
++
++        UNITREE_G1_N1_CONTRACT.validate_tensor_specs(engine.tensor_specs)
++
++        _populate_g1_inputs(engine)
++        engine.enqueue_async()
++        engine.synchronize()
++
++        tokens = int(engine.device_tensor("pred_num_tokens").numpy()[0])
++        self.assertEqual(tokens, 6)
++
++        pred_qpos = engine.device_tensor("pred_qpos").numpy()
++        self.assertEqual(pred_qpos.shape, (1, 64, 36))
++        self.assertTrue(np.all(np.isfinite(pred_qpos)))
++        self.assertTrue(np.any(pred_qpos != 0.0))
++
++        pred_contacts = engine.device_tensor("pred_foot_contacts").numpy()
++        self.assertEqual(pred_contacts.shape, (1, 64, 4))
++        self.assertTrue(np.all(np.isfinite(pred_contacts)))
++
++    def test_soma_directml_inference_with_fallback(self) -> None:
++        import onnxruntime as ort
++
++        if "DmlExecutionProvider" not in ort.get_available_providers():
++            raise unittest.SkipTest("DirectML execution provider is not available")
++
++        engine = InferenceEngine(SOMA_N1_FP32_ONNX_PATH, backend="directml")
++        self.addCleanup(engine.close)
++
++        SOMA_N1_CONTRACT.validate_tensor_specs(engine.tensor_specs)
++        _populate_soma_inputs(engine)
++        engine.enqueue_async()
++        engine.synchronize()
++
++        tokens = int(engine.device_tensor("pred_num_tokens").numpy()[0])
++        self.assertEqual(tokens, 6)
++
++        pred_motions = engine.device_tensor("pred_global_motions").numpy()
++        self.assertEqual(pred_motions.shape, (1, 64, 366))
++        self.assertTrue(np.all(np.isfinite(pred_motions)))
++        self.assertTrue(np.any(pred_motions != 0.0))
++        self.assertEqual(valid_frame_count(tokens), 18)
++
++    def test_unitree_g1_directml_inference_with_fallback(self) -> None:
++        import onnxruntime as ort
++
++        if "DmlExecutionProvider" not in ort.get_available_providers():
++            raise unittest.SkipTest("DirectML execution provider is not available")
++
++        engine = InferenceEngine(UNITREE_G1_N1_FP32_ONNX_PATH, backend="directml")
++        self.addCleanup(engine.close)
++
++        UNITREE_G1_N1_CONTRACT.validate_tensor_specs(engine.tensor_specs)
++        _populate_g1_inputs(engine)
++        engine.enqueue_async()
++        engine.synchronize()
++
++        tokens = int(engine.device_tensor("pred_num_tokens").numpy()[0])
++        self.assertEqual(tokens, 6)
++
++        pred_qpos = engine.device_tensor("pred_qpos").numpy()
++        self.assertEqual(pred_qpos.shape, (1, 64, 36))
++        self.assertTrue(np.all(np.isfinite(pred_qpos)))
++        self.assertTrue(np.any(pred_qpos != 0.0))
++
++        pred_contacts = engine.device_tensor("pred_foot_contacts").numpy()
++        self.assertEqual(pred_contacts.shape, (1, 64, 4))
++        self.assertTrue(np.all(np.isfinite(pred_contacts)))
++
++    def test_invalid_backend_rejected(self) -> None:
++        with self.assertRaises(ValueError):
++            InferenceEngine(SOMA_N1_FP32_ONNX_PATH, backend="unsupported_backend")
++
++    def test_non_unit_batch_size_rejected(self) -> None:
++        with self.assertRaises(ValueError):
++            InferenceEngine(
++                SOMA_N1_FP32_ONNX_PATH,
++                backend="cpu",
++                build_options=TensorRTBuildOptions(batch_size=2),
++            )
++
++    def test_dynamic_inner_dimension_rejected(self) -> None:
++        node_valid = SimpleNamespace(name="valid", shape=["batch_size", 8, 267])
++        self.assertEqual(_resolve_ort_shape(node_valid, 1), (1, 8, 267))
++
++        node_dynamic_inner = SimpleNamespace(name="invalid", shape=[1, "dynamic_seq", 267])
++        with self.assertRaises(EngineBuildError):
++            _resolve_ort_shape(node_dynamic_inner, 1)
++
++    def test_ort_type_mapping(self) -> None:
++        self.assertEqual(_resolve_ort_dtype("tensor(float)"), np.dtype(np.float32))
++        self.assertEqual(_resolve_ort_dtype("tensor(float16)"), np.dtype(np.float16))
++        self.assertEqual(_resolve_ort_dtype("tensor(int32)"), np.dtype(np.int32))
++        self.assertEqual(_resolve_ort_dtype("tensor(int64)"), np.dtype(np.int64))
++        self.assertEqual(_resolve_ort_dtype("tensor(bool)"), np.dtype(np.bool_))
++
++        with self.assertRaises(EngineBuildError):
++            _resolve_ort_dtype("tensor(complex64)")
++
++    def test_load_or_build_serialized_engine_without_tensorrt(self) -> None:
++        import motionbricks.inference.builder as builder
++        from motionbricks.inference.builder import load_or_build_serialized_engine
++
++        orig_trt = builder.trt
++        try:
++            builder.trt = None
++            with self.assertRaises(RuntimeError):
++                load_or_build_serialized_engine(
++                    "dummy.onnx",
++                    options=TensorRTBuildOptions(),
++                    device_fingerprint={},
++                    cache_dir=".trt-cache",
++                    force_rebuild=False,
++                    logger=None,
++                )
++        finally:
++            builder.trt = orig_trt
++
++    def test_auto_backend_retries_cpu_when_directml_init_fails(self) -> None:
++        import onnxruntime as ort
++        from unittest.mock import patch
++
++        orig_session = ort.InferenceSession
++        call_count = 0
++
++        def mock_session(*args, **kwargs):
++            nonlocal call_count
++            call_count += 1
++            providers = kwargs.get("providers", [])
++            if any("DmlExecutionProvider" in str(p) for p in providers):
++                raise RuntimeError("DirectML device creation failed simulated error")
++            return orig_session(*args, **kwargs)
++
++        with patch("onnxruntime.InferenceSession", side_effect=mock_session):
++            engine = InferenceEngine(SOMA_N1_FP32_ONNX_PATH, backend="auto")
++            self.addCleanup(engine.close)
++            self.assertFalse(engine._session_is_dml)
++            if "DmlExecutionProvider" in ort.get_available_providers():
++                self.assertEqual(call_count, 2)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/uv.lock b/uv.lock
+index 2bbf977..d0c8202 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -2,6 +2,14 @@ version = 1
+ revision = 3
+ requires-python = ">=3.12"
+ 
++[[package]]
++name = "flatbuffers"
++version = "25.12.19"
++source = { registry = "https://pypi.org/simple" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/e8/2d/d2a548598be01649e2d46231d151a6c56d10b964d94043a335ae56ea2d92/flatbuffers-25.12.19-py2.py3-none-any.whl", hash = "sha256:7634f50c427838bb021c2d66a3d1168e9d199b0607e6329399f04846d42e20b4", size = 26661, upload-time = "2025-12-19T23:16:13.622Z" },
++]
++
+ [[package]]
+ name = "glfw"
+ version = "2.10.2"
+@@ -50,32 +58,50 @@ dependencies = [
+     { name = "imgui-bundle" },
+     { name = "newton" },
+     { name = "numpy" },
++    { name = "onnxruntime", marker = "sys_platform != 'win32'" },
++    { name = "onnxruntime-directml", marker = "sys_platform == 'win32'" },
+     { name = "pillow" },
+     { name = "pyglet" },
+     { name = "scipy" },
+-    { name = "tensorrt-cu12" },
+-    { name = "tensorrt-cu12-bindings" },
+-    { name = "tensorrt-cu12-libs" },
+     { name = "trimesh" },
+     { name = "usd-core" },
+     { name = "warp-lang" },
+ ]
+ 
++[package.optional-dependencies]
++tensorrt = [
++    { name = "tensorrt-cu12" },
++    { name = "tensorrt-cu12-bindings" },
++    { name = "tensorrt-cu12-libs" },
++]
++
+ [package.metadata]
+ requires-dist = [
+     { name = "imgui-bundle", specifier = "==1.92.4" },
+     { name = "newton", specifier = "==1.6.0" },
+-    { name = "numpy", specifier = "==2.4.3" },
++    { name = "numpy", specifier = ">=2.0.0" },
++    { name = "onnxruntime", marker = "sys_platform != 'win32'", specifier = ">=1.19.0" },
++    { name = "onnxruntime-directml", marker = "sys_platform == 'win32'", specifier = ">=1.19.0" },
+     { name = "pillow", specifier = ">=13.0.0" },
+     { name = "pyglet", specifier = "==2.1.13" },
+     { name = "scipy", specifier = "==1.17.1" },
+-    { name = "tensorrt-cu12", specifier = "==10.8.0.43" },
+-    { name = "tensorrt-cu12-bindings", specifier = "==10.8.0.43" },
+-    { name = "tensorrt-cu12-libs", specifier = "==10.8.0.43" },
++    { name = "tensorrt-cu12", marker = "extra == 'tensorrt'", specifier = "==10.8.0.43" },
++    { name = "tensorrt-cu12-bindings", marker = "extra == 'tensorrt'", specifier = "==10.8.0.43" },
++    { name = "tensorrt-cu12-libs", marker = "extra == 'tensorrt'", specifier = "==10.8.0.43" },
+     { name = "trimesh", specifier = ">=4.6.8" },
+     { name = "usd-core", specifier = "==26.3" },
+     { name = "warp-lang", specifier = ">=1.17.0" },
+ ]
++provides-extras = ["tensorrt"]
++
++[[package]]
++name = "mpmath"
++version = "1.3.0"
++source = { registry = "https://pypi.org/simple" }
++sdist = { url = "https://files.pythonhosted.org/packages/e0/47/dd32fa426cc72114383ac549964eecb20ecfd886d1e5ccf5340b55b02f57/mpmath-1.3.0.tar.gz", hash = "sha256:7a28eb2a9774d00c7bc92411c19a89209d5da7c4c9a9e227be8330a23a25b91f", size = 508106, upload-time = "2023-03-07T16:47:11.061Z" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/43/e3/7d92a15f894aa0c9c4b49b8ee9ac9850d6e63b03c9c32c0367a13ae62209/mpmath-1.3.0-py3-none-any.whl", hash = "sha256:a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c", size = 536198, upload-time = "2023-03-07T16:47:09.197Z" },
++]
+ 
+ [[package]]
+ name = "munch"
+@@ -168,6 +194,58 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/59/df/e7c3a360be4f7b93cee39271b792669baeb3846c58a4df6dfcf187a7ffab/nvidia_cuda_runtime_cu12-12.9.79-py3-none-win_amd64.whl", hash = "sha256:8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891", size = 3591604, upload-time = "2025-06-05T20:11:17.036Z" },
+ ]
+ 
++[[package]]
++name = "onnxruntime"
++version = "1.31.1"
++source = { registry = "https://pypi.org/simple" }
++dependencies = [
++    { name = "flatbuffers" },
++    { name = "numpy" },
++    { name = "packaging" },
++    { name = "protobuf" },
++]
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/0e/f7/cecc0efeeea83bff2f7789ae1b80f27fa0f0210d6d9d66d1f0031a6b5e47/onnxruntime-1.31.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:96dd2564b10ea7153ad9c207e7cd8e5917cb3ba521e0e0a62ac03486fdc8d56c", size = 20882125, upload-time = "2026-10-26T19:26:16.256Z" },
++    { url = "https://files.pythonhosted.org/packages/ba/e4/1ed1a7a5f4702d899091fa2b976d377995250c307326ec8dc9ae6378aa13/onnxruntime-1.31.1-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:0b9a492176886992e0e875f06bc0367e333f5fff11711a2d642e18b02f3009cc", size = 21420803, upload-time = "2026-10-26T19:26:19.487Z" },
++    { url = "https://files.pythonhosted.org/packages/eb/27/c6a823bac55b2977bea2027c3ec9393a2c1002cb9a09eb40354563e02730/onnxruntime-1.31.1-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:1f3dea47f2f0e5117c2404cea7d21fd253ae7836a3bf167a501cdfbb2600d536", size = 23760988, upload-time = "2026-10-26T19:26:23.153Z" },
++    { url = "https://files.pythonhosted.org/packages/b2/93/d2b855793302ef57d55cc0583b72a00a8dcb01d9bdb3adac380f09b050e8/onnxruntime-1.31.1-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:e4ad067d36e2220218e085d7223283b2ee1bc73d887e811fd14d21cf901a11ee", size = 20881825, upload-time = "2026-10-26T19:26:31.51Z" },
++    { url = "https://files.pythonhosted.org/packages/e1/e1/633d4994db0620d31f34d9962119bc4ebd0b2ef4c9a030f91c7843fb9672/onnxruntime-1.31.1-cp313-cp313-manylinux_2_28_aarch64.whl", hash = "sha256:dcaedc50333876f3829ab966b242147f0e548229e29c36fe44622ecf748c25ee", size = 21420628, upload-time = "2026-10-26T19:26:34.487Z" },
++    { url = "https://files.pythonhosted.org/packages/fc/0a/c887bcb84a9455b2723825381a77af38611a80f996f804e20fde5f671b63/onnxruntime-1.31.1-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:74a6a52994616c4d18b33db1e13c226333a70a6ba07480a5cab9c2a50dff1430", size = 23760717, upload-time = "2026-10-26T19:26:37.721Z" },
++    { url = "https://files.pythonhosted.org/packages/0e/d4/56ea7d601695be4018ccc6bb9a47637a1deaccc5c4db6c6ad272e48d88e2/onnxruntime-1.31.1-cp313-cp313t-manylinux_2_28_aarch64.whl", hash = "sha256:ae0987aedb9ae589f3395615c58b22aad2eae6657b14508cec70c24b367cfad1", size = 21432641, upload-time = "2026-10-26T19:26:47.065Z" },
++    { url = "https://files.pythonhosted.org/packages/05/10/e37d9f06dae61cecaad344aef213a19643b66761a06667bdfe5282c1fb37/onnxruntime-1.31.1-cp313-cp313t-manylinux_2_28_x86_64.whl", hash = "sha256:6711108bcddf8b401145fb31ac93776b8ca6e7e7e56acdfa9d478575b8df9a2f", size = 23773876, upload-time = "2026-10-26T19:26:50.371Z" },
++    { url = "https://files.pythonhosted.org/packages/d7/55/b511099a435972b86b5d04ef374cdca8de920311cc979180029b80145bf5/onnxruntime-1.31.1-cp314-cp314-macosx_14_0_arm64.whl", hash = "sha256:8536ac43682caa7492c46d6cfd4c3c8db288dcf0619508431a22170b670ee1d0", size = 20883427, upload-time = "2026-10-26T19:26:54.067Z" },
++    { url = "https://files.pythonhosted.org/packages/06/ef/98f0060d6cf58f9f663268fef65fe729120b8fbe26ef35eaa2c8d9030d33/onnxruntime-1.31.1-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:c878686b75cade1ed59131aa018ab004b1e64368b0d54041912450b9642cf04f", size = 21421619, upload-time = "2026-10-26T19:26:57.332Z" },
++    { url = "https://files.pythonhosted.org/packages/aa/74/a891a659ccc427469de0d7bdbd5ff770a35f73084ee590ce02456cf61f7f/onnxruntime-1.31.1-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:c20d7f15d84427db070b163f78c2c7146cc93edd6113fa7327671259a24184fe", size = 23762999, upload-time = "2026-10-26T19:27:00.865Z" },
++    { url = "https://files.pythonhosted.org/packages/2b/5b/beeb6acb5a9e17311b4ebc36fe91ac4893200ddb290257fb072509a7c26b/onnxruntime-1.31.1-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:564d7b83fb3e94fb3d18629c6b339e9bce10966dd29a8442c433175aac3d60fd", size = 21432341, upload-time = "2026-10-26T19:27:09.131Z" },
++    { url = "https://files.pythonhosted.org/packages/c6/3d/a5b15c4ab9d67a384da5a2c10fb569e643076c28179fe1a265af7d8f1b87/onnxruntime-1.31.1-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:4d5f5fcc01f0c334d282a8991eab44e7752ad01c47b336d848ba43eb38084958", size = 23772582, upload-time = "2026-10-26T19:27:12.025Z" },
++]
++
++[[package]]
++name = "onnxruntime-directml"
++version = "1.24.4"
++source = { registry = "https://pypi.org/simple" }
++dependencies = [
++    { name = "flatbuffers" },
++    { name = "numpy" },
++    { name = "packaging" },
++    { name = "protobuf" },
++    { name = "sympy" },
++]
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl", hash = "sha256:f2ecb68b7b7b259d2ef3112ae760149f9b5a1e7c0fbb73d539da6250a648a614", size = 25111930, upload-time = "2026-03-17T21:47:18.419Z" },
++    { url = "https://files.pythonhosted.org/packages/60/53/2bd2696fac19cf8ca55496a0bcfe431f3aff9579eabbb0e231dc238acf6f/onnxruntime_directml-1.24.4-cp313-cp313-win_amd64.whl", hash = "sha256:2f1031cb2281e5b27cca9efe0b9399317c7286e4d226f7a79d4ab79bbd94d19e", size = 25112253, upload-time = "2026-03-17T21:47:22.043Z" },
++    { url = "https://files.pythonhosted.org/packages/b7/04/816932a3ade867a687e406716ca76e0774c6b921545b45818e3ebfcc54ce/onnxruntime_directml-1.24.4-cp314-cp314-win_amd64.whl", hash = "sha256:51d86bb949488e572b00422f344990a4a81d982416d73b6c0e4ced2bcd423d19", size = 25571098, upload-time = "2026-03-17T21:47:25.461Z" },
++]
++
++[[package]]
++name = "packaging"
++version = "26.3"
++source = { registry = "https://pypi.org/simple" }
++sdist = { url = "https://files.pythonhosted.org/packages/7d/fa/3944b40b07da9ce895c0e6303a5ab7d53da063554f534556b134a54d6093/packaging-26.3.tar.gz", hash = "sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79", size = 313412, upload-time = "2026-08-04T18:15:28.737Z" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl", hash = "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c", size = 129956, upload-time = "2026-08-04T18:15:27.159Z" },
++]
++
+ [[package]]
+ name = "pillow"
+ version = "13.0.0"
+@@ -244,6 +322,21 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/c0/37/66b12dc476041fe523bca29c9d58fbf1ea92a4eaf73acfb9e993948f1191/pillow-13.0.0-pp312-pypy312_pp80-win_amd64.whl", hash = "sha256:567f20f1c75897d7663830da6ea8af719e03d712b1d9ee7f813319f9ece42e5a", size = 7366030, upload-time = "2026-10-16T22:18:06.638Z" },
+ ]
+ 
++[[package]]
++name = "protobuf"
++version = "7.36.2"
++source = { registry = "https://pypi.org/simple" }
++sdist = { url = "https://files.pythonhosted.org/packages/d9/89/5b8517baa72f84a67b8a307ba953c91057af618bf40bf676f3c03551f8f0/protobuf-7.36.2.tar.gz", hash = "sha256:497d0463ff3316681da6c0b9e8d06cb465d61abce00b613ab42226175644d1bb", size = 512737, upload-time = "2026-09-17T20:07:59.326Z" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/32/72/98342feb672507c8f3a69e34b4fa8961f608edba5c1a48a6f47156d92cb5/protobuf-7.36.2-cp310-abi3-macosx_10_9_universal2.whl", hash = "sha256:cbc70b17ee27e28894c7fee8bb04be1abead49e936bc70eb60052531eee2079e", size = 456039, upload-time = "2026-09-17T20:07:51.542Z" },
++    { url = "https://files.pythonhosted.org/packages/b6/ea/91fdf7c2b8bbd49cde056f00a9df6773532987e1c00fe2830b895af95c7e/protobuf-7.36.2-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:e11e1f0180583a2af89db6a2ecd9e8dc40aa6d2988ca175bfd0e6d12ea72d74e", size = 344219, upload-time = "2026-09-17T20:07:52.914Z" },
++    { url = "https://files.pythonhosted.org/packages/17/ab/5fd5f8ece73fad885c5a09aa849b32d70472f954ba3a92d3bb5974ea953b/protobuf-7.36.2-cp310-abi3-manylinux2014_s390x.whl", hash = "sha256:f4fee11ec330d238b34a05c9b675f693c20415d1c5bd7d5320cc2f8a798eb9cf", size = 357223, upload-time = "2026-09-17T20:07:53.985Z" },
++    { url = "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2", size = 343223, upload-time = "2026-09-17T20:07:54.931Z" },
++    { url = "https://files.pythonhosted.org/packages/fc/1b/dcc64f358fcb51811b58ae40b3d28f820725f116d86487cc20bd4b130701/protobuf-7.36.2-cp310-abi3-win32.whl", hash = "sha256:912c1221170e16c08d1f086762f563dd61ff83c18b5fa6652952dfaded66f728", size = 442998, upload-time = "2026-09-17T20:07:55.826Z" },
++    { url = "https://files.pythonhosted.org/packages/8a/55/b77bda4e5e5f5971fb51b07663694690e9afdb9402136c16a522bd621cad/protobuf-7.36.2-cp310-abi3-win_amd64.whl", hash = "sha256:a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353", size = 456514, upload-time = "2026-09-17T20:07:57.188Z" },
++    { url = "https://files.pythonhosted.org/packages/e4/04/d52c7016b04b6c5108f26691f9d33ec82a9b65d041f1a9c771137693d618/protobuf-7.36.2-py3-none-any.whl", hash = "sha256:bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e", size = 179806, upload-time = "2026-09-17T20:07:58.211Z" },
++]
++
+ [[package]]
+ name = "pyglet"
+ version = "2.1.13"
+@@ -323,6 +416,18 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/07/39/338d9219c4e87f3e708f18857ecd24d22a0c3094752393319553096b98af/scipy-1.17.1-cp314-cp314t-win_arm64.whl", hash = "sha256:200e1050faffacc162be6a486a984a0497866ec54149a01270adc8a59b7c7d21", size = 25489165, upload-time = "2026-02-23T00:22:29.563Z" },
+ ]
+ 
++[[package]]
++name = "sympy"
++version = "1.14.0"
++source = { registry = "https://pypi.org/simple" }
++dependencies = [
++    { name = "mpmath" },
++]
++sdist = { url = "https://files.pythonhosted.org/packages/83/d3/803453b36afefb7c2bb238361cd4ae6125a569b4db67cd9e79846ba2d68c/sympy-1.14.0.tar.gz", hash = "sha256:d3d3fe8df1e5a0b42f0e7bdf50541697dbe7d23746e894990c030e2b05e72517", size = 7793921, upload-time = "2025-04-27T18:05:01.611Z" }
++wheels = [
++    { url = "https://files.pythonhosted.org/packages/a2/09/77d55d46fd61b4a135c444fc97158ef34a095e5681d0a6c10b75bf356191/sympy-1.14.0-py3-none-any.whl", hash = "sha256:e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5", size = 6299353, upload-time = "2025-04-27T18:04:59.103Z" },
++]
++
+ [[package]]
+ name = "tensorrt-cu12"
+ version = "10.8.0.43"

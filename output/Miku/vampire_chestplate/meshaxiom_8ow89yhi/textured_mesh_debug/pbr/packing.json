@@ -1,0 +1,290 @@
+{
+  "format": "miku_pbr_v1",
+  "mode": "pack",
+  "rotation": "none",
+  "native_canvas_size": [
+    1008,
+    944
+  ],
+  "model_canvas_size": [
+    512,
+    480
+  ],
+  "views": [
+    {
+      "view_index": 0,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        80,
+        32,
+        432,
+        512
+      ],
+      "atlas_box": [
+        0,
+        0,
+        352,
+        480
+      ]
+    },
+    {
+      "view_index": 1,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        80,
+        32,
+        432,
+        496
+      ],
+      "atlas_box": [
+        352,
+        0,
+        704,
+        464
+      ]
+    },
+    {
+      "view_index": 2,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        96,
+        16,
+        416,
+        480
+      ],
+      "atlas_box": [
+        0,
+        480,
+        320,
+        944
+      ]
+    },
+    {
+      "view_index": 3,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        96,
+        16,
+        416,
+        480
+      ],
+      "atlas_box": [
+        320,
+        480,
+        640,
+        944
+      ]
+    },
+    {
+      "view_index": 4,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        96,
+        64,
+        400,
+        448
+      ],
+      "atlas_box": [
+        704,
+        0,
+        1008,
+        384
+      ]
+    },
+    {
+      "view_index": 5,
+      "source_size": [
+        512,
+        512
+      ],
+      "view_size": 512,
+      "crop_box": [
+        112,
+        96,
+        448,
+        416
+      ],
+      "atlas_box": [
+        640,
+        480,
+        976,
+        800
+      ]
+    }
+  ],
+  "albedo_packing": {
+    "format": "miku_views_v1",
+    "native_canvas_size": [
+      1008,
+      944
+    ],
+    "model_canvas_size": [
+      1008,
+      944
+    ],
+    "patch_size": 16,
+    "rotation": "none",
+    "views": [
+      {
+        "view_index": 0,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          80,
+          32,
+          432,
+          512
+        ],
+        "atlas_box": [
+          0,
+          0,
+          352,
+          480
+        ]
+      },
+      {
+        "view_index": 1,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          80,
+          32,
+          432,
+          496
+        ],
+        "atlas_box": [
+          352,
+          0,
+          704,
+          464
+        ]
+      },
+      {
+        "view_index": 2,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          96,
+          16,
+          416,
+          480
+        ],
+        "atlas_box": [
+          0,
+          480,
+          320,
+          944
+        ]
+      },
+      {
+        "view_index": 3,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          96,
+          16,
+          416,
+          480
+        ],
+        "atlas_box": [
+          320,
+          480,
+          640,
+          944
+        ]
+      },
+      {
+        "view_index": 4,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          96,
+          64,
+          400,
+          448
+        ],
+        "atlas_box": [
+          704,
+          0,
+          1008,
+          384
+        ]
+      },
+      {
+        "view_index": 5,
+        "source_size": [
+          512,
+          512
+        ],
+        "view_size": 512,
+        "crop_box": [
+          112,
+          96,
+          448,
+          416
+        ],
+        "atlas_box": [
+          640,
+          480,
+          976,
+          800
+        ]
+      }
+    ]
+  },
+  "scaled_canvas_size": [
+    504,
+    472
+  ],
+  "padding_ltrb": [
+    0,
+    0,
+    8,
+    8
+  ],
+  "output_crop_box": [
+    0,
+    0,
+    504,
+    472
+  ],
+  "input_scale": 0.5,
+  "reused_albedo_atlas": true,
+  "background_edited": false,
+  "rotation_applied": false
+}

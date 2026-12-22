@@ -1,0 +1,26 @@
+diff --git a/MeshAnything/models/meshanything_v2.py b/MeshAnything/models/meshanything_v2.py
+index 2713d12..6e60e0f 100644
+--- a/MeshAnything/models/meshanything_v2.py
++++ b/MeshAnything/models/meshanything_v2.py
+@@ -25,7 +25,7 @@ class MeshAnythingV2(nn.Module, PyTorchModelHubMixin,
+         self.coor_continuous_range = (-0.5, 0.5)
+ 
+         self.config = ShapeOPTConfig.from_pretrained(
+-            "facebook/opt-350m",
++            "facebook/opt-350m", local_files_only=True,
+             n_positions=self.max_length,
+             max_position_embeddings=self.max_length,
+             vocab_size=self.n_discrete_size + 4,
+diff --git a/main.py b/main.py
+index 46db392..6924c6f 100644
+--- a/main.py
++++ b/main.py
+@@ -97,7 +97,7 @@ if __name__ == "__main__":
+         kwargs_handlers=[kwargs]
+     )
+ 
+-    model = MeshAnythingV2.from_pretrained("Yiwen-ntu/meshanythingv2")
++    model = MeshAnythingV2.from_pretrained(os.environ.get("PA_MESHANYTHINGV2_WEIGHTS", "Yiwen-ntu/meshanythingv2"))
+ 
+     # create dataset
+     if args.input_dir is not None:

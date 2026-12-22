@@ -105,6 +105,17 @@ else
     echo "applied MIKU 512px ROCm patch"
 fi
 
+echo "== vertex normals export patch =="
+# Stock MIKU drops the source vertex normals on OBJ->GLB export, so imported
+# meshes render with flat per-face normals. This patch writes explicit vn data
+# and preserves it in the GLB. Idempotent.
+if grep -q 'include_normals=True' "$MIKU/miku/surface/export.py"; then
+    echo "have MIKU vertex normals patch"
+else
+    git -C "$MIKU" apply "$REPO/dev/patches/miku_rocm_mesh_normals_corrected.patch"
+    echo "applied MIKU vertex normals patch"
+fi
+
 echo "== build HIP kernel =="
 (
     cd "$MIKU"

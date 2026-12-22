@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "engine": "witcher3",
+  "requested_game_version": "5.01c",
+  "version_compatibility": "unverified",
+  "native_import_status": "not_run",
+  "asset_type": "static_prop",
+  "native_template_depot_path": null,
+  "native_resources_generated": false,
+  "lod_policy": "Separate native mesh targets with independent textures; no automatic native LOD assembly",
+  "normal_policy": "GLB preview uses OpenGL. OpenGL and DirectX source maps supplied; match the native shader template.",
+  "material_policy": "Source PBR maps require native shader assignment; ORM is a preview, not a REDengine convention",
+  "collision_policy": "Reference hulls only; assign/cook native physics in the game tools",
+  "reference": "https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit/pages/6326771",
+  "lods": [
+    {
+      "source_lod": 0,
+      "role": "primary",
+      "textures": {
+        "normal_lod0": "textures/lod0/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+        "basecolor": "textures/lod0/basecolor.png",
+        "roughness": "textures/lod0/roughness.png",
+        "metallic": "textures/lod0/metallic.png",
+        "ao": "textures/lod0/ao.png",
+        "emission": "textures/lod0/emission.png",
+        "orm": "textures/lod0/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "mesh": "meshes/field_chest_LOD0.fbx"
+    },
+    {
+      "source_lod": 1,
+      "role": "alternative mesh target",
+      "textures": {
+        "normal_lod0": "textures/lod1/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+        "basecolor": "textures/lod1/basecolor.png",
+        "roughness": "textures/lod1/roughness.png",
+        "metallic": "textures/lod1/metallic.png",
+        "ao": "textures/lod1/ao.png",
+        "emission": "textures/lod1/emission.png",
+        "orm": "textures/lod1/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "mesh": "meshes/field_chest_LOD1.fbx"
+    }
+  ],
+  "collision_reference": "redengine/field_chest_collision_reference.fbx"
+}

@@ -1,0 +1,27 @@
+{
+  "name": "coat_text",
+  "image": null,
+  "text": "a long-sleeve wool coat",
+  "precision": "bf16",
+  "resolution": null,
+  "generated_obj": "a_long_sleeve_wool_coat.obj",
+  "patterns": [
+    "e2e/patternmaker/a_long_sleeve_wool_coat/a_long_sleeve_wool_coat_specification.json"
+  ],
+  "vertices": 87813,
+  "faces": 174637,
+  "bounds": [
+    [
+      -51.468231201171875,
+      99.02850341796875,
+      -13.567596435546875
+    ],
+    [
+      51.725860595703125,
+      145.33404541015625,
+      14.572982788085938
+    ]
+  ],
+  "glb": "coat_text.glb",
+  "obj": "coat_text.obj"
+}

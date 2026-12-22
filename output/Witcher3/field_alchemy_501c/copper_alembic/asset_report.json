@@ -1,0 +1,1003 @@
+{
+  "schema_version": 2,
+  "name": "copper_alembic",
+  "engine": "witcher3",
+  "engine_preset": {
+    "normal": "template-dependent",
+    "packed": "separate source maps",
+    "preferred_format": "fbx",
+    "units": "meters",
+    "game": "The Witcher 3 Remastered",
+    "redengine": 3,
+    "tool": "REDkit"
+  },
+  "source": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/source/copper_alembic.blend",
+  "source_sha256": "b2aea04314bb2c9d085f752fe2e31b4495f8ee24f228a5a82d275946400a93f5",
+  "blender": "5.2.2 LTS",
+  "options": {
+    "src": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/source/copper_alembic.blend",
+    "dst": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/copper_alembic",
+    "faces": 6500,
+    "source_up": "auto",
+    "yaw": 0,
+    "repair": "full",
+    "angle": 35,
+    "unwrap": "smart",
+    "uv_method": "xatlas",
+    "uv_angle": 66,
+    "uv_merge_faces": 20,
+    "texture_size": 1024,
+    "uv_margin_px": 4,
+    "weld_distance": 1e-06,
+    "hole_max_edges": null,
+    "hole_max_diameter": 0.03,
+    "min_component_faces": 0,
+    "dust_size": 0.015,
+    "smooth_iterations": 0,
+    "smooth_factor": 0.2,
+    "voxel_size": 0,
+    "quad_faces": 0,
+    "multires": 0,
+    "materials": "bake",
+    "formats": [
+      "glb",
+      "fbx",
+      "blend"
+    ],
+    "strict": false,
+    "preset": "prop",
+    "engine": "witcher3",
+    "game_version": "5.01c",
+    "red_template": null,
+    "name": "copper_alembic",
+    "source_object": null,
+    "alpha_mode": "auto",
+    "two_sided": false,
+    "regions": null,
+    "surface_smooth": 0,
+    "surface_factor": 0.15,
+    "feature_angle": 55,
+    "protect_component_size": 0.12,
+    "retopology": "decimate",
+    "lod_ratios": [
+      1.0,
+      0.48
+    ],
+    "collision": "hull",
+    "collision_max_hulls": 16,
+    "size_meters": 0,
+    "pivot": "source",
+    "pack_method": "CONVEX",
+    "uv_relax": true,
+    "chart_merge_angle": 20,
+    "max_chart_faces": 512,
+    "pack_search": false,
+    "pack_timeout": 20,
+    "bake_samples": 8,
+    "cage_extrusion": 0.01,
+    "ray_distance": 0.05,
+    "preview_size": 320,
+    "turntable_views": 4,
+    "skip_previews": false,
+    "quality": "review",
+    "min_uv_coverage": 0.4,
+    "max_vertices": 60000,
+    "max_materials": 1,
+    "max_texture_mib": 128,
+    "max_bake_miss": 0.02,
+    "max_shape_error": 0.02,
+    "engine_bin": null,
+    "engine_project": null,
+    "engine_check": "auto",
+    "texture_from": null
+  },
+  "stages": {
+    "1_component_cleanup": "completed",
+    "3_uv_efficiency": "completed",
+    "2_high_to_low_bake": "completed",
+    "4_budgets": "completed",
+    "5_lods": "completed",
+    "6_collision_engine_presets": "completed",
+    "7_quality_gates": "completed"
+  },
+  "status": "review_required",
+  "normalization": {
+    "scale_factor": 1.0,
+    "source_pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "units": "meters",
+    "size_was_explicit": false
+  },
+  "components": [
+    {
+      "id": 0,
+      "source_triangles": 980,
+      "protected": false,
+      "diagonal": 0.5076978898010499,
+      "bounds": [
+        [
+          -0.13487057387828827,
+          -0.030791576951742172,
+          0.30356094241142273
+        ],
+        [
+          0.24200746417045593,
+          0.03143194317817688,
+          0.6379982829093933
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 980
+    },
+    {
+      "id": 1,
+      "source_triangles": 788,
+      "protected": false,
+      "diagonal": 0.554055081751907,
+      "bounds": [
+        [
+          -0.27900001406669617,
+          -0.14900000393390656,
+          0.1379999965429306
+        ],
+        [
+          0.04899999871850014,
+          0.17900000512599945,
+          0.4410000145435333
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 788
+    },
+    {
+      "id": 2,
+      "source_triangles": 612,
+      "protected": false,
+      "diagonal": 0.41590382860289854,
+      "bounds": [
+        [
+          0.11500000208616257,
+          -0.12399999797344208,
+          0.0
+        ],
+        [
+          0.33500000834465027,
+          0.09600000083446503,
+          0.2759999930858612
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 612
+    },
+    {
+      "id": 3,
+      "source_triangles": 508,
+      "protected": false,
+      "diagonal": 0.2926909687478989,
+      "bounds": [
+        [
+          -0.2070000022649765,
+          -0.07699999958276749,
+          0.4309999942779541
+        ],
+        [
+          -0.023000000044703484,
+          0.10700000077486038,
+          0.5649999976158142
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 508
+    },
+    {
+      "id": 4,
+      "source_triangles": 384,
+      "protected": false,
+      "diagonal": 0.12846234858105285,
+      "bounds": [
+        [
+          0.0057444097474217415,
+          -0.03700000047683716,
+          0.24300000071525574
+        ],
+        [
+          0.020255589857697487,
+          0.06700000166893005,
+          0.31700000166893005
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 384
+    },
+    {
+      "id": 5,
+      "source_triangles": 384,
+      "protected": false,
+      "diagonal": 0.1284623472217208,
+      "bounds": [
+        [
+          -0.24925558269023895,
+          -0.03700000047683716,
+          0.24300000071525574
+        ],
+        [
+          -0.23474441468715668,
+          0.06700000166893005,
+          0.31700000166893005
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 384
+    },
+    {
+      "id": 6,
+      "source_triangles": 284,
+      "protected": false,
+      "diagonal": 0.4726531368477715,
+      "bounds": [
+        [
+          -0.28200000524520874,
+          -0.15199999511241913,
+          0.23899999260902405
+        ],
+        [
+          0.052000001072883606,
+          0.18199999630451202,
+          0.25600001215934753
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 284
+    },
+    {
+      "id": 7,
+      "source_triangles": 252,
+      "protected": false,
+      "diagonal": 0.4066398843328856,
+      "bounds": [
+        [
+          -0.257999986410141,
+          -0.12800000607967377,
+          0.1120000034570694
+        ],
+        [
+          0.02800000086426735,
+          0.15800000727176666,
+          0.15399999916553497
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 252
+    },
+    {
+      "id": 8,
+      "source_triangles": 220,
+      "protected": false,
+      "diagonal": 0.25244603352253286,
+      "bounds": [
+        [
+          -0.20399999618530273,
+          -0.07400000095367432,
+          0.4050000011920929
+        ],
+        [
+          -0.026000000536441803,
+          0.10400000214576721,
+          0.42399999499320984
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 220
+    },
+    {
+      "id": 9,
+      "source_triangles": 216,
+      "protected": false,
+      "diagonal": 0.180182081463874,
+      "bounds": [
+        [
+          0.16300000250339508,
+          -0.07536892592906952,
+          0.26899999380111694
+        ],
+        [
+          0.28700000047683716,
+          0.04736892879009247,
+          0.3140000104904175
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 216
+    },
+    {
+      "id": 10,
+      "source_triangles": 156,
+      "protected": false,
+      "diagonal": 0.11545128733189099,
+      "bounds": [
+        [
+          -0.1550000011920929,
+          -0.02500000037252903,
+          0.546999990940094
+        ],
+        [
+          -0.07500000298023224,
+          0.054999999701976776,
+          0.5699999928474426
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 156
+    },
+    {
+      "id": 11,
+      "source_triangles": 124,
+      "protected": true,
+      "diagonal": 0.09535197476058017,
+      "bounds": [
+        [
+          0.19300000369548798,
+          -0.04600000008940697,
+          0.30799999833106995
+        ],
+        [
+          0.25699999928474426,
+          0.017999999225139618,
+          0.33799999952316284
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 124
+    },
+    {
+      "id": 12,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.1725642384300491,
+      "bounds": [
+        [
+          -0.1788541078567505,
+          -0.17638693749904633,
+          0.003403274342417717
+        ],
+        [
+          -0.135520800948143,
+          -0.09159591794013977,
+          0.14731687307357788
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    },
+    {
+      "id": 13,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.17509779251952862,
+      "bounds": [
+        [
+          -0.25866463780403137,
+          0.09082584828138351,
+          0.0034032687544822693
+        ],
+        [
+          -0.1887494921684265,
+          0.16178515553474426,
+          0.14740288257598877
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    },
+    {
+      "id": 14,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.17243910565711937,
+      "bounds": [
+        [
+          -0.007644592318683863,
+          0.03269214928150177,
+          0.0034032724797725677
+        ],
+        [
+          0.07759016007184982,
+          0.07460261136293411,
+          0.14732615649700165
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    }
+  ],
+  "repair": {
+    "welded_vertices": 0,
+    "degenerate_faces": 0,
+    "split_edges": 0,
+    "holes_filled": 0,
+    "holes_skipped": 0,
+    "loose_elements": 0,
+    "component_faces_removed": 0,
+    "dust_faces_removed": 0,
+    "split_vertices": 0,
+    "duplicate_faces_removed": 0,
+    "collapsed_skin_vertices": 66
+  },
+  "component_triangle_budgets": [
+    980,
+    788,
+    612,
+    508,
+    384,
+    384,
+    284,
+    252,
+    220,
+    216,
+    156,
+    124,
+    108,
+    108,
+    108
+  ],
+  "reduction_fallbacks": [],
+  "uv": {
+    "quality": {
+      "vertices": 2642,
+      "faces": 5232,
+      "triangles": 5232,
+      "boundary_edges": 0,
+      "overconnected_edges": 0,
+      "nonmanifold_vertices": 0,
+      "loose_edges": 0,
+      "loose_vertices": 0,
+      "degenerate_faces": 0,
+      "uv_layer": "GameUV",
+      "invalid_uv_corners": 0,
+      "zero_area_uv_faces": 0,
+      "uv_area_sum": 0.6244461591518566,
+      "uv_overlap_check": "complete",
+      "uv_overlap_pairs": 0,
+      "uv_overlap_samples": [],
+      "uv_overlap_faces": []
+    },
+    "metrics": {
+      "islands": 212,
+      "islands_under_one_pixel": 0,
+      "coverage": 0.6244461591518564,
+      "texel_density_pixels_per_meter": {
+        "p10": 707.6796987016472,
+        "median": 741.3285489115921,
+        "p90": 776.5993891306531
+      }
+    },
+    "pack_candidates": [
+      {
+        "method": "xatlas",
+        "coverage": 0.6244461591518566
+      }
+    ],
+    "isolated_faces": 0,
+    "chart_relaxation": {
+      "enabled": false
+    },
+    "method": "xatlas",
+    "method_fallback": null,
+    "degenerate_faces_removed": 0
+  },
+  "lod_uvs": [
+    {
+      "quality": {
+        "vertices": 2642,
+        "faces": 5232,
+        "triangles": 5232,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6244461591518566,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "metrics": {
+        "islands": 212,
+        "islands_under_one_pixel": 0,
+        "coverage": 0.6244461591518564,
+        "texel_density_pixels_per_meter": {
+          "p10": 707.6796987016472,
+          "median": 741.3285489115921,
+          "p90": 776.5993891306531
+        }
+      },
+      "pack_candidates": [
+        {
+          "method": "xatlas",
+          "coverage": 0.6244461591518566
+        }
+      ],
+      "isolated_faces": 0,
+      "chart_relaxation": {
+        "enabled": false
+      },
+      "method": "xatlas",
+      "method_fallback": null,
+      "degenerate_faces_removed": 0
+    },
+    {
+      "quality": {
+        "vertices": 1271,
+        "faces": 2490,
+        "triangles": 2490,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6078239808214888,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "metrics": {
+        "islands": 197,
+        "islands_under_one_pixel": 0,
+        "coverage": 0.6078239808214891,
+        "texel_density_pixels_per_meter": {
+          "p10": 349.6095036787716,
+          "median": 367.25290883525275,
+          "p90": 387.72019862759646
+        }
+      },
+      "pack_candidates": [
+        {
+          "method": "xatlas",
+          "coverage": 0.6078239808214888
+        }
+      ],
+      "isolated_faces": 0,
+      "chart_relaxation": {
+        "enabled": false
+      },
+      "method": "xatlas",
+      "method_fallback": null,
+      "degenerate_faces_removed": 0
+    }
+  ],
+  "bake_groups": {
+    "groups": 5,
+    "physical_components": 15,
+    "max_components_per_group": 32
+  },
+  "bake": {
+    "method": "matched_component_selected_to_active",
+    "cage_fraction": 0.01,
+    "ray_distance_fraction_without_cage": 0.05,
+    "projection_miss": [
+      {
+        "lod": 0,
+        "uv_pixels": 654989,
+        "fraction": 0.0,
+        "inverted_dense_blocks": 0
+      },
+      {
+        "lod": 1,
+        "uv_pixels": 159275,
+        "fraction": 0.0,
+        "inverted_dense_blocks": 0
+      }
+    ],
+    "source_materials_present": true,
+    "alpha_mode": "opaque",
+    "emission_used": false,
+    "basecolor_black_fraction": 0.0,
+    "runtime_rgba8_mip_estimate_mib": 33.333333333333336,
+    "runtime_estimate_excludes_platform_compression": true,
+    "paths": {
+      "normal_lod0": "textures/lod0/normal_lod0.png",
+      "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+      "basecolor": "textures/lod0/basecolor.png",
+      "roughness": "textures/lod0/roughness.png",
+      "metallic": "textures/lod0/metallic.png",
+      "ao": "textures/lod0/ao.png",
+      "emission": "textures/lod0/emission.png",
+      "orm": "textures/lod0/orm.png",
+      "normal_lod1": "textures/lod1/normal_lod0.png",
+      "normal_dx_lod1": "textures/lod1/normal_dx_lod0.png"
+    },
+    "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+    "index": 0,
+    "lod_bakes": [
+      {
+        "method": "matched_component_selected_to_active",
+        "cage_fraction": 0.01,
+        "ray_distance_fraction_without_cage": 0.05,
+        "projection_miss": [
+          {
+            "lod": 0,
+            "uv_pixels": 654989,
+            "fraction": 0.0,
+            "inverted_dense_blocks": 0
+          }
+        ],
+        "source_materials_present": true,
+        "alpha_mode": "opaque",
+        "emission_used": false,
+        "basecolor_black_fraction": 0.0,
+        "runtime_rgba8_mip_estimate_mib": 26.666666666666668,
+        "runtime_estimate_excludes_platform_compression": true,
+        "paths": {
+          "normal_lod0": "textures/lod0/normal_lod0.png",
+          "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+          "basecolor": "textures/lod0/basecolor.png",
+          "roughness": "textures/lod0/roughness.png",
+          "metallic": "textures/lod0/metallic.png",
+          "ao": "textures/lod0/ao.png",
+          "emission": "textures/lod0/emission.png",
+          "orm": "textures/lod0/orm.png"
+        },
+        "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+        "index": 0
+      },
+      {
+        "method": "matched_component_selected_to_active",
+        "cage_fraction": 0.01,
+        "ray_distance_fraction_without_cage": 0.05,
+        "projection_miss": [
+          {
+            "lod": 0,
+            "uv_pixels": 159275,
+            "fraction": 0.0,
+            "inverted_dense_blocks": 0
+          }
+        ],
+        "source_materials_present": true,
+        "alpha_mode": "opaque",
+        "emission_used": false,
+        "basecolor_black_fraction": 0.00048344059017422695,
+        "runtime_rgba8_mip_estimate_mib": 6.666666666666667,
+        "runtime_estimate_excludes_platform_compression": true,
+        "paths": {
+          "normal_lod0": "textures/lod1/normal_lod0.png",
+          "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+          "basecolor": "textures/lod1/basecolor.png",
+          "roughness": "textures/lod1/roughness.png",
+          "metallic": "textures/lod1/metallic.png",
+          "ao": "textures/lod1/ao.png",
+          "emission": "textures/lod1/emission.png",
+          "orm": "textures/lod1/orm.png"
+        },
+        "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+        "index": 1
+      }
+    ],
+    "lods_use_independent_validated_atlases": true
+  },
+  "lods": [
+    {
+      "index": 0,
+      "ratio": 1.0,
+      "files": {
+        "glb": "meshes/copper_alembic_LOD0.glb",
+        "fbx": "meshes/copper_alembic_LOD0.fbx"
+      },
+      "quality": {
+        "vertices": 2642,
+        "faces": 5232,
+        "triangles": 5232,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6244461591518572,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "export_metrics": {
+        "triangles": 5232,
+        "vertices": 4948,
+        "materials": 1,
+        "primitives": 1,
+        "bytes": 2841160
+      },
+      "shape_error": {
+        "max_relative": 0.0,
+        "p95_relative": 0.0,
+        "samples": 2642,
+        "direction": "low_vertices_to_high_surface"
+      },
+      "textures": {
+        "normal_lod0": "textures/lod0/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+        "basecolor": "textures/lod0/basecolor.png",
+        "roughness": "textures/lod0/roughness.png",
+        "metallic": "textures/lod0/metallic.png",
+        "ao": "textures/lod0/ao.png",
+        "emission": "textures/lod0/emission.png",
+        "orm": "textures/lod0/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "screen_height": 0.5
+    },
+    {
+      "index": 1,
+      "ratio": 0.48,
+      "files": {
+        "glb": "meshes/copper_alembic_LOD1.glb",
+        "fbx": "meshes/copper_alembic_LOD1.fbx"
+      },
+      "quality": {
+        "vertices": 1271,
+        "faces": 2490,
+        "triangles": 2490,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6078239808214889,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "export_metrics": {
+        "triangles": 2490,
+        "vertices": 2614,
+        "materials": 1,
+        "primitives": 1,
+        "bytes": 1019904
+      },
+      "shape_error": {
+        "max_relative": 0.0018343410568331432,
+        "p95_relative": 0.0013513272667896416,
+        "samples": 1271,
+        "direction": "low_vertices_to_high_surface"
+      },
+      "textures": {
+        "normal_lod0": "textures/lod1/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+        "basecolor": "textures/lod1/basecolor.png",
+        "roughness": "textures/lod1/roughness.png",
+        "metallic": "textures/lod1/metallic.png",
+        "ao": "textures/lod1/ao.png",
+        "emission": "textures/lod1/emission.png",
+        "orm": "textures/lod1/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "screen_height": 0.01
+    }
+  ],
+  "collision": {
+    "mode": "hull",
+    "hulls": 1,
+    "triangles": 548,
+    "glb": "meshes/copper_alembic_Collision.glb"
+  },
+  "redengine_handoff": {
+    "manifest": "redengine/handoff.json",
+    "instructions": "redengine/IMPORT.md",
+    "status": "prepared_for_manual_import",
+    "native_import_status": "not_run",
+    "details": {
+      "schema_version": 1,
+      "engine": "witcher3",
+      "requested_game_version": "5.01c",
+      "version_compatibility": "unverified",
+      "native_import_status": "not_run",
+      "asset_type": "static_prop",
+      "native_template_depot_path": null,
+      "native_resources_generated": false,
+      "lod_policy": "Separate native mesh targets with independent textures; no automatic native LOD assembly",
+      "normal_policy": "GLB preview uses OpenGL. OpenGL and DirectX source maps supplied; match the native shader template.",
+      "material_policy": "Source PBR maps require native shader assignment; ORM is a preview, not a REDengine convention",
+      "collision_policy": "Reference hulls only; assign/cook native physics in the game tools",
+      "reference": "https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit/pages/6326771",
+      "lods": [
+        {
+          "source_lod": 0,
+          "role": "primary",
+          "textures": {
+            "normal_lod0": "textures/lod0/normal_lod0.png",
+            "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+            "basecolor": "textures/lod0/basecolor.png",
+            "roughness": "textures/lod0/roughness.png",
+            "metallic": "textures/lod0/metallic.png",
+            "ao": "textures/lod0/ao.png",
+            "emission": "textures/lod0/emission.png",
+            "orm": "textures/lod0/orm.png"
+          },
+          "alpha_mode": "opaque",
+          "emission_used": false,
+          "mesh": "meshes/copper_alembic_LOD0.fbx"
+        },
+        {
+          "source_lod": 1,
+          "role": "alternative mesh target",
+          "textures": {
+            "normal_lod0": "textures/lod1/normal_lod0.png",
+            "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+            "basecolor": "textures/lod1/basecolor.png",
+            "roughness": "textures/lod1/roughness.png",
+            "metallic": "textures/lod1/metallic.png",
+            "ao": "textures/lod1/ao.png",
+            "emission": "textures/lod1/emission.png",
+            "orm": "textures/lod1/orm.png"
+          },
+          "alpha_mode": "opaque",
+          "emission_used": false,
+          "mesh": "meshes/copper_alembic_LOD1.fbx"
+        }
+      ],
+      "collision_reference": "redengine/copper_alembic_collision_reference.fbx"
+    }
+  },
+  "previews": {
+    "images": [
+      {
+        "label": "high_00",
+        "file": "previews/high_00.png"
+      },
+      {
+        "label": "lod0_clay_00",
+        "file": "previews/lod0_clay_00.png"
+      },
+      {
+        "label": "lod1_clay_00",
+        "file": "previews/lod1_clay_00.png"
+      },
+      {
+        "label": "lod0_wire_00",
+        "file": "previews/lod0_wire_00.png"
+      },
+      {
+        "label": "lod0_checker_00",
+        "file": "previews/lod0_checker_00.png"
+      },
+      {
+        "label": "high_01",
+        "file": "previews/high_01.png"
+      },
+      {
+        "label": "lod0_clay_01",
+        "file": "previews/lod0_clay_01.png"
+      },
+      {
+        "label": "lod1_clay_01",
+        "file": "previews/lod1_clay_01.png"
+      },
+      {
+        "label": "lod0_wire_01",
+        "file": "previews/lod0_wire_01.png"
+      },
+      {
+        "label": "lod0_checker_01",
+        "file": "previews/lod0_checker_01.png"
+      },
+      {
+        "label": "high_02",
+        "file": "previews/high_02.png"
+      },
+      {
+        "label": "lod0_clay_02",
+        "file": "previews/lod0_clay_02.png"
+      },
+      {
+        "label": "lod1_clay_02",
+        "file": "previews/lod1_clay_02.png"
+      },
+      {
+        "label": "lod0_wire_02",
+        "file": "previews/lod0_wire_02.png"
+      },
+      {
+        "label": "lod0_checker_02",
+        "file": "previews/lod0_checker_02.png"
+      },
+      {
+        "label": "high_03",
+        "file": "previews/high_03.png"
+      },
+      {
+        "label": "lod0_clay_03",
+        "file": "previews/lod0_clay_03.png"
+      },
+      {
+        "label": "lod1_clay_03",
+        "file": "previews/lod1_clay_03.png"
+      },
+      {
+        "label": "lod0_wire_03",
+        "file": "previews/lod0_wire_03.png"
+      },
+      {
+        "label": "lod0_checker_03",
+        "file": "previews/lod0_checker_03.png"
+      }
+    ],
+    "silhouette": [
+      {
+        "lod": 0,
+        "minimum_iou": 1.0,
+        "views": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "lod": 1,
+        "minimum_iou": 0.9956758092414134,
+        "views": [
+          0.9961666872758749,
+          0.9966669515426032,
+          0.9956758092414134,
+          0.9964111766213791
+        ]
+      }
+    ]
+  },
+  "quality": {
+    "issues": [
+      {
+        "code": "scale_unverified",
+        "severity": "review",
+        "message": "Source units were assumed to be meters; verify the intended real-world dimensions."
+      },
+      {
+        "code": "redengine_native_import",
+        "severity": "review",
+        "message": "REDengine handoff needs native material, LOD and collision setup, cooking and in-game validation; see redengine/IMPORT.md."
+      },
+      {
+        "code": "redengine_template",
+        "severity": "review",
+        "message": "Choose a compatible native .mesh/.w2mesh template or REDkit resource before integration."
+      },
+      {
+        "code": "surface_review",
+        "severity": "info",
+        "message": "Review the intended shape: automatic smoothing/remeshing cannot identify every generated fold."
+      }
+    ],
+    "technical_passed": true,
+    "review_required": true,
+    "shipping_certified": false
+  },
+  "editable_blend": "copper_alembic.blend",
+  "validation_passed": true,
+  "engine_check": {
+    "status": "not_run",
+    "engine": "witcher3",
+    "reason": "Native WolvenKit/REDkit import adapter is not implemented; follow redengine/IMPORT.md and test in game"
+  },
+  "review_page": "review.html"
+}

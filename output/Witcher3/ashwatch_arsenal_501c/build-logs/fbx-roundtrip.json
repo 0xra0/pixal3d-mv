@@ -1,0 +1,50 @@
+{
+  "ashwatch_cuirass_LOD0": {
+    "triangles": 11088,
+    "bounds_m": [
+      0.6349999904632568,
+      0.3467000126838684,
+      0.5508000254631042
+    ],
+    "l_arm_25deg": {
+      "moved_vertices": 780,
+      "max_displacement_m": 0.05106507986783981
+    },
+    "r_arm_25deg": {
+      "moved_vertices": 780,
+      "max_displacement_m": 0.05103810131549835
+    }
+  },
+  "ashwatch_cuirass_LOD1": {
+    "triangles": 7160,
+    "bounds_m": [
+      0.6348000168800354,
+      0.3467000126838684,
+      0.5507000088691711
+    ],
+    "l_arm_25deg": {
+      "moved_vertices": 534,
+      "max_displacement_m": 0.05107693001627922
+    },
+    "r_arm_25deg": {
+      "moved_vertices": 534,
+      "max_displacement_m": 0.05105001479387283
+    }
+  },
+  "ashwatch_sword_LOD0": {
+    "triangles": 3304,
+    "bounds_m": [
+      0.2660999894142151,
+      0.0560000017285347,
+      1.1670000553131104
+    ]
+  },
+  "ashwatch_sword_LOD1": {
+    "triangles": 2168,
+    "bounds_m": [
+      0.2660999894142151,
+      0.0560000017285347,
+      1.1670000553131104
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "lantern_ma2",
+  "source": "/mnt/sata/projects/pixal3d-mv/output/3D/brasslantern_meshaxiom.glb",
+  "mc": true,
+  "mc_level": 7,
+  "seed": 42,
+  "sampling": false,
+  "generated_obj": "input_gen.obj",
+  "vertices": 916,
+  "faces": 1660,
+  "bounds": [
+    [
+      -0.2734375,
+      -0.5,
+      -0.2734375
+    ],
+    [
+      0.265625,
+      0.4921875,
+      0.265625
+    ]
+  ],
+  "glb": "lantern_ma2.glb",
+  "obj": "lantern_ma2.obj"
+}

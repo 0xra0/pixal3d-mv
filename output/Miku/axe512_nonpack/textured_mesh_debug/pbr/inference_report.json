@@ -1,0 +1,125 @@
+{
+  "status": "passed",
+  "checkpoint": "/mnt/sata/projects/pixal3d-mv/dev/miku/MIKU/checkpoints/pbr",
+  "base_model": "/mnt/sata/projects/pixal3d-mv/dev/miku/MIKU/checkpoints/flux2-klein-base-9b",
+  "checkpoint_load": {
+    "verified_tensor_count": 225,
+    "lora_modules": 112,
+    "modules_to_save": [
+      "x_embedder"
+    ],
+    "rank": 256,
+    "alpha": 256
+  },
+  "dino_linear_verified": true,
+  "seed": 99,
+  "steps": 20,
+  "prompt": "turn image to PBR Materials",
+  "dtype": "torch.bfloat16",
+  "model_cpu_offload": true,
+  "vae_tiling": false,
+  "reference_size_wh": [
+    512,
+    512
+  ],
+  "input_size_wh": [
+    1536,
+    1024
+  ],
+  "prediction_shape_chw": [
+    3,
+    1024,
+    1536
+  ],
+  "prediction_finite": true,
+  "denoising_finite_steps": 20,
+  "channel_mapping": {
+    "roughness": "G",
+    "metallic": "B",
+    "red": "unused by glTF MR"
+  },
+  "channel_ranges": {
+    "red": [
+      0.578125,
+      1.0
+    ],
+    "roughness": [
+      0.01953125,
+      1.0
+    ],
+    "metallic": [
+      0.0,
+      1.0
+    ]
+  },
+  "raw_prediction": "prediction_float32.npy (CHW; no channel overrides)",
+  "background_white": true,
+  "background_mask": "background_mask.png",
+  "background_policy": "geometry mask > 0; whiten after raw inverse mapping at original resolution",
+  "view_count": 6,
+  "view_sizes_wh": [
+    [
+      512,
+      512
+    ],
+    [
+      512,
+      512
+    ],
+    [
+      512,
+      512
+    ],
+    [
+      512,
+      512
+    ],
+    [
+      512,
+      512
+    ],
+    [
+      512,
+      512
+    ]
+  ],
+  "mode": "nonpack",
+  "packing_preparation": {
+    "format": "miku_pbr_v1",
+    "mode": "nonpack",
+    "rotation": "none",
+    "native_canvas_size": [
+      1536,
+      1024
+    ],
+    "model_canvas_size": [
+      1536,
+      1024
+    ],
+    "scaled_canvas_size": [
+      1536,
+      1024
+    ],
+    "padding_ltrb": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "output_crop_box": [
+      0,
+      0,
+      1536,
+      1024
+    ],
+    "grid_columns": 3,
+    "grid_rows": 2,
+    "tile_size": 512,
+    "reused_albedo_atlas": false,
+    "background_edited": false,
+    "rotation_applied": false
+  },
+  "load_seconds": 74.61929615298868,
+  "elapsed_seconds": 1640.8673616480082,
+  "peak_cuda_memory_mib": 7052.55126953125
+}

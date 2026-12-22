@@ -1,0 +1,35 @@
+{
+  "name": "motorcycle_pbr512",
+  "mesh": "/mnt/sata/projects/pixal3d-mv/dev/matlat/MatLat/assets/motorcycle_cafe_racer/motorcycle_cafe_racer.obj",
+  "prompt": "a matte olive green cafe racer motorcycle with brushed steel parts",
+  "negative": "",
+  "steps": 30,
+  "guidance": 5.0,
+  "seed": 42,
+  "precision": "bf16",
+  "uv_size": 512,
+  "inpaint_size": 512,
+  "vertices": 46681,
+  "faces": 47422,
+  "bounds": [
+    [
+      -30.600034713745117,
+      -0.8847037553787231,
+      -73.2031478881836
+    ],
+    [
+      30.59998893737793,
+      98.36186218261719,
+      38.5155029296875
+    ]
+  ],
+  "glb": "motorcycle_pbr512.glb",
+  "generated_glb": "motorcycle_cafe_racer.glb",
+  "samples": [
+    {
+      "glb": "motorcycle_cafe_racer.glb",
+      "vertices": 46681,
+      "faces": 47422
+    }
+  ]
+}

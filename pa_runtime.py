@@ -20,7 +20,7 @@ NAF_ENV = {"TRELLIS2_REAL_NAF": "1",
 STAGE_NEEDS = {"front": (10, 10), "sheet": (10, 10), "view": (10, 10), "mesh": (12, 10), "texture": (12, 10),
                "hi3d": (12, 10), "hair": (8, 6), "cutout": (6, 4), "upscale": (10, 6), "ideo": (12, 10),
                "alpha": (12, 10), "marigold": (12, 10), "moge": (10, 8), "pbrfusion4": (10, 8),
-               "skintokens": (10, 8), "miku": (14, 12)}
+               "skintokens": (10, 8), "miku": (14, 12), "hymotion": (10, 6), "rdmesh": (14, 12)}
 
 
 def server_pid(port):
@@ -52,8 +52,13 @@ def naf_problems(env):
     problems = []
     for key, value in NAF_ENV.items():
         allowed = value if isinstance(value, tuple) else (value,)
-        if env.get(key) not in allowed:
-            problems.append(f"{key}={env.get(key, '<unset>')} (needs {' or '.join(allowed)})")
+        actual = env.get(key)
+        # dict(NAF_ENV) is itself a valid environment snapshot: tuple-valued
+        # expectations must compare equal, while a real env supplies one string.
+        ok = actual == value if isinstance(actual, tuple) else actual in allowed
+        if not ok:
+            problems.append(f"{key}={actual if actual is not None else '<unset>'} "
+                            f"(needs {' or '.join(allowed)})")
     return problems
 
 

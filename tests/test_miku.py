@@ -251,6 +251,16 @@ class MikuSetupTests(unittest.TestCase):
         self.assertIn("pbr_vae_decode_tile_latent_size: 32", patch_src)
         self.assertIn("def decode_vae", patch_src)
 
+    def test_setup_applies_vertex_normals_patch(self):
+        patch = os.path.join(HERE, "..", "dev", "patches",
+                             "miku_rocm_mesh_normals_corrected.patch")
+        self.assertTrue(os.path.isfile(patch))
+        setup_src = open(os.path.join(HERE, "..", "setup_miku.sh")).read()
+        self.assertIn("miku_rocm_mesh_normals_corrected.patch", setup_src)
+        patch_src = open(patch).read()
+        self.assertIn("vertex_normals=None", patch_src)
+        self.assertIn("include_normals=True", patch_src)
+
 
 if __name__ == "__main__":
     unittest.main()

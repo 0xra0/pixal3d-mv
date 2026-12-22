@@ -1,0 +1,1261 @@
+{
+  "schema_version": 2,
+  "name": "field_chest",
+  "engine": "witcher3",
+  "engine_preset": {
+    "normal": "template-dependent",
+    "packed": "separate source maps",
+    "preferred_format": "fbx",
+    "units": "meters",
+    "game": "The Witcher 3 Remastered",
+    "redengine": 3,
+    "tool": "REDkit"
+  },
+  "source": "/mnt/sata/projects/pixal3d-mv/tmp/field-alchemy-r1.QZ3xk7wd/field_chest.blend",
+  "source_sha256": "8087888340e014bf1d63ddf54e9b351ba0f42ae7676072f5f6229ab210462065",
+  "blender": "5.2.2 LTS",
+  "options": {
+    "src": "/mnt/sata/projects/pixal3d-mv/tmp/field-alchemy-r1.QZ3xk7wd/field_chest.blend",
+    "dst": "/mnt/sata/projects/pixal3d-mv/tmp/field-alchemy-r1.QZ3xk7wd/field_chest",
+    "faces": 6500,
+    "source_up": "auto",
+    "yaw": 0,
+    "repair": "full",
+    "angle": 35,
+    "unwrap": "smart",
+    "uv_method": "xatlas",
+    "uv_angle": 66,
+    "uv_merge_faces": 20,
+    "texture_size": 1024,
+    "uv_margin_px": 4,
+    "weld_distance": 1e-06,
+    "hole_max_edges": null,
+    "hole_max_diameter": 0.03,
+    "min_component_faces": 0,
+    "dust_size": 0.015,
+    "smooth_iterations": 0,
+    "smooth_factor": 0.2,
+    "voxel_size": 0,
+    "quad_faces": 0,
+    "multires": 0,
+    "materials": "bake",
+    "formats": [
+      "glb",
+      "fbx",
+      "blend"
+    ],
+    "strict": false,
+    "preset": "prop",
+    "engine": "witcher3",
+    "game_version": "5.01c",
+    "red_template": null,
+    "name": "field_chest",
+    "source_object": null,
+    "alpha_mode": "auto",
+    "two_sided": false,
+    "regions": null,
+    "surface_smooth": 0,
+    "surface_factor": 0.15,
+    "feature_angle": 55,
+    "protect_component_size": 0.12,
+    "retopology": "decimate",
+    "lod_ratios": [
+      1.0,
+      0.48
+    ],
+    "collision": "hull",
+    "collision_max_hulls": 16,
+    "size_meters": 0,
+    "pivot": "source",
+    "pack_method": "CONVEX",
+    "uv_relax": true,
+    "chart_merge_angle": 20,
+    "max_chart_faces": 512,
+    "pack_search": false,
+    "pack_timeout": 20,
+    "bake_samples": 8,
+    "cage_extrusion": 0.01,
+    "ray_distance": 0.05,
+    "preview_size": 320,
+    "turntable_views": 4,
+    "skip_previews": false,
+    "quality": "review",
+    "min_uv_coverage": 0.4,
+    "max_vertices": 60000,
+    "max_materials": 1,
+    "max_texture_mib": 128,
+    "max_bake_miss": 0.02,
+    "max_shape_error": 0.02,
+    "engine_bin": null,
+    "engine_project": null,
+    "engine_check": "auto",
+    "texture_from": null
+  },
+  "stages": {},
+  "status": "building",
+  "normalization": {
+    "scale_factor": 1.0,
+    "source_pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "units": "meters",
+    "size_was_explicit": false
+  },
+  "components": [
+    {
+      "id": 0,
+      "source_triangles": 352,
+      "protected": false,
+      "diagonal": 0.18413214940403438,
+      "bounds": [
+        [
+          0.39033931493759155,
+          -0.08000001311302185,
+          0.17239025235176086
+        ],
+        [
+          0.4089006781578064,
+          0.07999999821186066,
+          0.2616097629070282
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 352
+    },
+    {
+      "id": 1,
+      "source_triangles": 352,
+      "protected": false,
+      "diagonal": 0.18413214940403438,
+      "bounds": [
+        [
+          -0.4089006781578064,
+          -0.08000001311302185,
+          0.17239025235176086
+        ],
+        [
+          -0.39033931493759155,
+          0.07999999821186066,
+          0.2616097629070282
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 352
+    },
+    {
+      "id": 2,
+      "source_triangles": 228,
+      "protected": false,
+      "diagonal": 0.47906932374386213,
+      "bounds": [
+        [
+          0.25699999928474426,
+          -0.225600004196167,
+          0.32600000500679016
+        ],
+        [
+          0.3190000057220459,
+          0.225600004196167,
+          0.47460001707077026
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 228
+    },
+    {
+      "id": 3,
+      "source_triangles": 228,
+      "protected": false,
+      "diagonal": 0.47906932763191146,
+      "bounds": [
+        [
+          -0.3190000057220459,
+          -0.225600004196167,
+          0.32600000500679016
+        ],
+        [
+          -0.2569999694824219,
+          0.225600004196167,
+          0.47460001707077026
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 228
+    },
+    {
+      "id": 4,
+      "source_triangles": 196,
+      "protected": false,
+      "diagonal": 0.8561190676474562,
+      "bounds": [
+        [
+          -0.3689999580383301,
+          -0.2069999873638153,
+          0.32600000500679016
+        ],
+        [
+          0.36899998784065247,
+          0.2070000022649765,
+          0.45600003004074097
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 196
+    },
+    {
+      "id": 5,
+      "source_triangles": 156,
+      "protected": false,
+      "diagonal": 0.4133289886224789,
+      "bounds": [
+        [
+          0.3409999907016754,
+          -0.19659021496772766,
+          0.3179999887943268
+        ],
+        [
+          0.3659999966621399,
+          0.19659022986888885,
+          0.44300001859664917
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 156
+    },
+    {
+      "id": 6,
+      "source_triangles": 156,
+      "protected": false,
+      "diagonal": 0.41332899045322297,
+      "bounds": [
+        [
+          -0.3659999966621399,
+          -0.19659021496772766,
+          0.3179999887943268
+        ],
+        [
+          -0.340999960899353,
+          0.19659022986888885,
+          0.44300001859664917
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 156
+    },
+    {
+      "id": 7,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.4388997568848746,
+      "bounds": [
+        [
+          0.22800001502037048,
+          -0.21050000190734863,
+          0.0
+        ],
+        [
+          0.3440000116825104,
+          0.21050000190734863,
+          0.04399999976158142
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    },
+    {
+      "id": 8,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.43889974097026235,
+      "bounds": [
+        [
+          -0.343999981880188,
+          -0.21050000190734863,
+          0.0
+        ],
+        [
+          -0.22800004482269287,
+          0.21050000190734863,
+          0.04399999976158142
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    },
+    {
+      "id": 9,
+      "source_triangles": 108,
+      "protected": false,
+      "diagonal": 0.8177664755339703,
+      "bounds": [
+        [
+          -0.34450000524520874,
+          -0.16749998927116394,
+          0.0299999862909317
+        ],
+        [
+          0.34450000524520874,
+          0.16750000417232513,
+          0.31599998474121094
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 108
+    },
+    {
+      "id": 10,
+      "source_triangles": 84,
+      "protected": false,
+      "diagonal": 0.16157041821089388,
+      "bounds": [
+        [
+          -0.06099998950958252,
+          -0.23500001430511475,
+          0.22450001537799835
+        ],
+        [
+          0.06100000441074371,
+          -0.22100001573562622,
+          0.3295000195503235
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 84
+    },
+    {
+      "id": 11,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.2811199805464709,
+      "bounds": [
+        [
+          0.2564999759197235,
+          -0.22049999237060547,
+          0.04218985512852669
+        ],
+        [
+          0.31949999928474426,
+          -0.20149999856948853,
+          0.31550002098083496
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 12,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.2811199672948679,
+      "bounds": [
+        [
+          -0.3194999694824219,
+          0.20149999856948853,
+          0.04218985512852669
+        ],
+        [
+          -0.2565000057220459,
+          0.22049999237060547,
+          0.31550002098083496
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 13,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.2811199805464709,
+      "bounds": [
+        [
+          0.2564999759197235,
+          0.20149999856948853,
+          0.042189862579107285
+        ],
+        [
+          0.31949999928474426,
+          0.22049999237060547,
+          0.31550002098083496
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 14,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.2811199672948679,
+      "bounds": [
+        [
+          -0.3194999694824219,
+          -0.22049999237060547,
+          0.04218985512852669
+        ],
+        [
+          -0.2565000057220459,
+          -0.20149999856948853,
+          0.31550002098083496
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 15,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03419998669914373,
+      "bounds": [
+        [
+          0.2759999930858612,
+          -0.22620001435279846,
+          0.28299999237060547
+        ],
+        [
+          0.29999998211860657,
+          -0.22200000286102295,
+          0.30699998140335083
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 16,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03419998669914373,
+      "bounds": [
+        [
+          0.2759999930858612,
+          -0.22620001435279846,
+          0.20600000023841858
+        ],
+        [
+          0.29999998211860657,
+          -0.22200000286102295,
+          0.22999998927116394
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 17,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.034199996911016516,
+      "bounds": [
+        [
+          0.2759999930858612,
+          -0.22620001435279846,
+          0.12999999523162842
+        ],
+        [
+          0.29999998211860657,
+          -0.22200000286102295,
+          0.15399999916553497
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 18,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.034199996911016516,
+      "bounds": [
+        [
+          0.2759999930858612,
+          -0.22620001435279846,
+          0.0560000017285347
+        ],
+        [
+          0.29999998211860657,
+          -0.22200000286102295,
+          0.08000000566244125
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 19,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03420002839760507,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.22620001435279846,
+          0.28299999237060547
+        ],
+        [
+          -0.2759999632835388,
+          -0.22200000286102295,
+          0.30699998140335083
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 20,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03420002839760507,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.22620001435279846,
+          0.20600000023841858
+        ],
+        [
+          -0.2759999632835388,
+          -0.22200000286102295,
+          0.22999998927116394
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 21,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.0342000386094654,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.22620001435279846,
+          0.12999999523162842
+        ],
+        [
+          -0.2759999632835388,
+          -0.22200000286102295,
+          0.15399999916553497
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 22,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.0342000386094654,
+      "bounds": [
+        [
+          -0.30000001192092896,
+          -0.22620001435279846,
+          0.0560000017285347
+        ],
+        [
+          -0.2759999632835388,
+          -0.22200000286102295,
+          0.08000000566244125
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 23,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.10134099903433763,
+      "bounds": [
+        [
+          0.3720000088214874,
+          -0.04649999737739563,
+          0.23349998891353607
+        ],
+        [
+          0.38199999928474426,
+          0.04649999737739563,
+          0.2724999785423279
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 24,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.10134099903433763,
+      "bounds": [
+        [
+          -0.3819999694824219,
+          -0.04649999737739563,
+          0.23349998891353607
+        ],
+        [
+          -0.37199997901916504,
+          0.04649999737739563,
+          0.2724999785423279
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 25,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.02580001064755774,
+      "bounds": [
+        [
+          -0.009000003337860107,
+          -0.2662000060081482,
+          0.2290000021457672
+        ],
+        [
+          0.009000003337860107,
+          -0.2619999945163727,
+          0.24700000882148743
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 26,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825425630814,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          0.16478519141674042,
+          0.24799999594688416
+        ],
+        [
+          0.36800000071525574,
+          0.2070000022649765,
+          0.31200000643730164
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 27,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825434283508,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          -0.2070000171661377,
+          0.24799999594688416
+        ],
+        [
+          0.36800000071525574,
+          -0.16478519141674042,
+          0.31200000643730164
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 28,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825425630814,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          0.16478519141674042,
+          0.1809999942779541
+        ],
+        [
+          0.36800000071525574,
+          0.2070000022649765,
+          0.24500000476837158
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 29,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825434283508,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          -0.2070000171661377,
+          0.1809999942779541
+        ],
+        [
+          0.36800000071525574,
+          -0.16478519141674042,
+          0.24500000476837158
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 30,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825425630814,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          0.16478519141674042,
+          0.11399999260902405
+        ],
+        [
+          0.36800000071525574,
+          0.2070000022649765,
+          0.17800000309944153
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 31,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825434283508,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          -0.2070000171661377,
+          0.11399999260902405
+        ],
+        [
+          0.36800000071525574,
+          -0.16478519141674042,
+          0.17800000309944153
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 32,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825413045077,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          0.16478519141674042,
+          0.04700000584125519
+        ],
+        [
+          0.36800000071525574,
+          0.2070000022649765,
+          0.11100000143051147
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 33,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7399825421697771,
+      "bounds": [
+        [
+          -0.3680000305175781,
+          -0.2070000171661377,
+          0.04700000584125519
+        ],
+        [
+          0.36800000071525574,
+          -0.16478519141674042,
+          0.11100000143051147
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 34,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.11514772020038647,
+      "bounds": [
+        [
+          -0.02250000834465027,
+          -0.25949999690055847,
+          0.2695000171661377
+        ],
+        [
+          0.02250000834465027,
+          -0.23450002074241638,
+          0.3725000023841858
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 35,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03139490571371024,
+      "bounds": [
+        [
+          0.03200000524520874,
+          -0.24220001697540283,
+          0.2709999978542328
+        ],
+        [
+          0.05399999022483826,
+          -0.23800000548362732,
+          0.2930000126361847
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 36,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03139492657174287,
+      "bounds": [
+        [
+          -0.054000020027160645,
+          -0.24220001697540283,
+          0.2709999978542328
+        ],
+        [
+          -0.03200000524520874,
+          -0.23800000548362732,
+          0.2930000126361847
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 37,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7405889764591518,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.2239999771118164,
+          0.2929999828338623
+        ],
+        [
+          0.3700000047683716,
+          -0.20999997854232788,
+          0.3190000057220459
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 38,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.7405889759482749,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.2239999771118164,
+          0.041999995708465576
+        ],
+        [
+          0.3700000047683716,
+          -0.20999997854232788,
+          0.06800000369548798
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 39,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.3386276813085431,
+      "bounds": [
+        [
+          0.3320000171661377,
+          -0.16517317295074463,
+          0.24799999594688416
+        ],
+        [
+          0.3700000047683716,
+          0.16517317295074463,
+          0.31200000643730164
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 40,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.33862765930626376,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.16517315804958344,
+          0.24799999594688416
+        ],
+        [
+          -0.3320000171661377,
+          0.16517315804958344,
+          0.31200000643730164
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 41,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.3386276813085431,
+      "bounds": [
+        [
+          0.3320000171661377,
+          -0.16517317295074463,
+          0.1809999942779541
+        ],
+        [
+          0.3700000047683716,
+          0.16517317295074463,
+          0.24500000476837158
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 42,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.33862765930626376,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.16517315804958344,
+          0.1809999942779541
+        ],
+        [
+          -0.3320000171661377,
+          0.16517315804958344,
+          0.24500000476837158
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 43,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.3386276813085431,
+      "bounds": [
+        [
+          0.3320000171661377,
+          -0.16517317295074463,
+          0.11399999260902405
+        ],
+        [
+          0.3700000047683716,
+          0.16517317295074463,
+          0.17800000309944153
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 44,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.33862765930626376,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.16517315804958344,
+          0.11399999260902405
+        ],
+        [
+          -0.3320000171661377,
+          0.16517315804958344,
+          0.17800000309944153
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 45,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.33862767855825826,
+      "bounds": [
+        [
+          0.3320000171661377,
+          -0.16517317295074463,
+          0.04700000584125519
+        ],
+        [
+          0.3700000047683716,
+          0.16517317295074463,
+          0.11100000143051147
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 46,
+      "source_triangles": 44,
+      "protected": false,
+      "diagonal": 0.3386276565559787,
+      "bounds": [
+        [
+          -0.3700000047683716,
+          -0.16517315804958344,
+          0.04700000584125519
+        ],
+        [
+          -0.3320000171661377,
+          0.16517315804958344,
+          0.11100000143051147
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 47,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.06184659002944901,
+      "bounds": [
+        [
+          -0.025000005960464478,
+          -0.25999999046325684,
+          0.21950000524520874
+        ],
+        [
+          0.025000005960464478,
+          -0.25,
+          0.25450000166893005
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 48,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.751733613059875,
+      "bounds": [
+        [
+          -0.375,
+          -0.216984361410141,
+          0.32752397656440735
+        ],
+        [
+          0.375,
+          -0.19252073764801025,
+          0.3723007142543793
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 49,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7526365402469446,
+      "bounds": [
+        [
+          -0.375,
+          -0.2030080258846283,
+          0.37086549401283264
+        ],
+        [
+          0.375,
+          -0.15783533453941345,
+          0.4146968722343445
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 50,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7533696880588302,
+      "bounds": [
+        [
+          -0.375,
+          -0.16454589366912842,
+          0.408795565366745
+        ],
+        [
+          0.375,
+          -0.10411262512207031,
+          0.4463948607444763
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 51,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7535908461525692,
+      "bounds": [
+        [
+          -0.375,
+          -0.10623711347579956,
+          0.43673932552337646
+        ],
+        [
+          0.375,
+          -0.03783242404460907,
+          0.4635714292526245
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 52,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7534198445363529,
+      "bounds": [
+        [
+          -0.375,
+          -0.035114556550979614,
+          0.45132625102996826
+        ],
+        [
+          0.375,
+          0.035114556550979614,
+          0.4657946228981018
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 53,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7535908461525692,
+      "bounds": [
+        [
+          -0.375,
+          0.03783242404460907,
+          0.43673932552337646
+        ],
+        [
+          0.375,
+          0.10623711347579956,
+          0.4635714292526245
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 54,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7533696875952517,
+      "bounds": [
+        [
+          -0.375,
+          0.10411263257265091,
+          0.408795565366745
+        ],
+        [
+          0.375,
+          0.16454589366912842,
+          0.4463948607444763
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 55,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.7526365402469446,
+      "bounds": [
+        [
+          -0.375,
+          0.15783531963825226,
+          0.37086549401283264
+        ],
+        [
+          0.375,
+          0.2030080109834671,
+          0.4146968722343445
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    },
+    {
+      "id": 56,
+      "source_triangles": 28,
+      "protected": true,
+      "diagonal": 0.751733613563178,
+      "bounds": [
+        [
+          -0.375,
+          0.19252073764801025,
+          0.32752397656440735
+        ],
+        [
+          0.375,
+          0.21698437631130219,
+          0.3723007142543793
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 28
+    }
+  ],
+  "repair": {
+    "welded_vertices": 20,
+    "degenerate_faces": 20,
+    "split_edges": 0,
+    "holes_filled": 0,
+    "holes_skipped": 0,
+    "loose_elements": 0,
+    "component_faces_removed": 0,
+    "dust_faces_removed": 0,
+    "split_vertices": 0,
+    "duplicate_faces_removed": 0,
+    "collapsed_skin_vertices": 98
+  }
+}

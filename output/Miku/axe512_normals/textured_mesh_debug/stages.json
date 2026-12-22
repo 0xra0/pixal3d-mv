@@ -1,0 +1,6 @@
+{
+  "albedo_seconds": 285.53888080999604,
+  "pbr_seconds": 630.1872538550233,
+  "pbr_mode": "pack",
+  "pbr_checkpoint": "/mnt/sata/projects/pixal3d-mv/dev/miku/MIKU/checkpoints/pbr"
+}
