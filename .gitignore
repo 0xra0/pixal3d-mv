@@ -132,3 +132,17 @@ dev/motion2mixamo/
 
 # motionbricks pinned source (incl. LFS models) and uv venv
 /dev/motionbricks/
+
+# Local ComfyUI model storage and generated ComfyUI outputs
+/ComfyUI/
+/output/ComfyUI/
+
+# Local benchmark traces, profiling captures and scratch files
+/.benchmarks/
+/.gio/
+/.recall/
+/.rocprofv3/
+/tmp/
+
+# Generated GLB over GitHub's 100 MiB single-file limit
+/output/WTiVo/lamp_watertight.glb

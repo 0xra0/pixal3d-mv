@@ -1,4 +1,4 @@
-"""CPU UV-rasterization fallback for SUPRA-Tex on the local HIP nvdiffrast build.
+"""GPU UV rasterization for SUPRA-Tex on AMD RDNA2 (gfx1030).
 
 The nvdiffrast extension installed on this ROCm rig rasterizes nothing: its
 ``rasterize()`` output has an all-zero alpha channel.  That is invisible to the
@@ -6,15 +6,15 @@ flow model (which produces healthy material volumes) but makes texture baking in
 ``supratex.inference.mesh_export.to_glb`` sample zero pixels, silently exporting
 a black atlas.
 
-This module installs a drop-in replacement for ``nvdiffrast.torch.rasterize``
-only when a tiny probe detects the broken backend.  The fallback walks each
-triangle's screen-space bounding box in NumPy and writes the same four-channel
-raster buffer nvdiffrast's CUDA build produces: barycentric weights for vertices
-0 and 1, z/w in channel 2, and a 1-based triangle id in channel 3.  The local
-HIP ``interpolate()`` kernel reads those channels correctly, so the rest of the
-upstream baking path runs unchanged.
+The primary replacement is the torch-rdna2 Wave32 HIP kernel, which writes the
+same four-channel raster buffer entirely on the GPU (no Python triangle walk,
+no device->host copies).  A NumPy triangle walk remains only as an explicitly
+opt-in fallback for validating the kernel; production runs reject it unless
+``PA_SUPRA_CPU_RASTER=1`` is set.
 """
 from __future__ import annotations
+
+import os
 
 import numpy as np
 import torch
@@ -64,12 +64,23 @@ def _rasterize_cpu(pos: torch.Tensor, tri: torch.Tensor, resolution) -> tuple[to
     return (torch.from_numpy(rast).to(device), torch.from_numpy(db).to(device))
 
 
-def install_fallback(force: bool = False) -> bool:
-    """Replace nvdiffrast's rasterize with the CPU fallback if it is broken."""
+class SupraRasterBackendError(RuntimeError):
+    """Raised when no validated GPU rasterizer is available for production."""
+
+
+def install_fallback(force: bool = False, *, allow_cpu: bool | None = None) -> bool:
+    """Install a working nvdiffrast rasterize() replacement.
+
+    The GPU path is always preferred and is mandatory in production.  CPU
+    rasterization is opt-in via ``PA_SUPRA_CPU_RASTER=1`` or allow_cpu=True and
+    is reported loudly; it exists only as a documented lightweight fallback for
+    numerically comparing the HIP kernel.
+    """
     import nvdiffrast.torch as dr
 
-    if getattr(dr, "_supra_cpu_rasterize", False):
+    if getattr(dr, "_supra_gpu_rasterize", False):
         return True
+
     if not force:
         context = dr.RasterizeCudaContext()
         quad = torch.tensor([[-1., -1., 0., 1.], [1., -1., 0., 1.],
@@ -79,10 +90,48 @@ def install_fallback(force: bool = False) -> bool:
         if int((probe[..., 3] > 0).sum()) > 0:
             return False
 
+    from torch_rdna2 import raster
+
+    if raster.available():
+        dr.rasterize = raster.rasterize
+        dr._supra_gpu_rasterize = True
+        dr._supra_cpu_rasterize = False
+        print("[supra] HIP nvdiffrast rasterizer returns an empty buffer; "
+              "using torch-rdna2 Wave32 GPU UV rasterizer on gfx1030", flush=True)
+        backend_report()
+        return True
+
+    if allow_cpu is None:
+        allow_cpu = os.environ.get("PA_SUPRA_CPU_RASTER") == "1"
+    if not allow_cpu:
+        raise SupraRasterBackendError(
+            "no working GPU UV rasterizer: build dev/torch-rdna2 with "
+            "scripts/build_raster.py; set PA_SUPRA_CPU_RASTER=1 only for an "
+            "explicit CPU fallback"
+        )
+
     def rasterize(glctx, pos, tri, resolution, ranges=None, grad_db=True):
         return _rasterize_cpu(pos, tri, resolution)
 
     dr.rasterize = rasterize
+    dr._supra_gpu_rasterize = False
     dr._supra_cpu_rasterize = True
-    print("[supra] HIP nvdiffrast rasterizer returns an empty buffer; using CPU UV rasterization", flush=True)
+    print("[supra] EXPLICIT CPU fallback: UV rasterization runs on the host", flush=True)
     return True
+
+
+def backend_report() -> dict:
+    """Return and print the active rasterization backend (GPU evidence)."""
+    import nvdiffrast.torch as dr
+
+    from torch_rdna2 import raster
+
+    info = {
+        "active": "gpu" if getattr(dr, "_supra_gpu_rasterize", False) else
+                  ("cpu" if getattr(dr, "_supra_cpu_rasterize", False) else "upstream"),
+        "hip": raster.status(),
+    }
+    print(f"[supra] raster backend={info['active']} "
+          f"implementation={info['hip']['backend']} "
+          f"calls={info['hip']['calls']} device={info['hip']['last_device']}", flush=True)
+    return info

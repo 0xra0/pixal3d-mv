@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import runpy
 import shutil
@@ -73,6 +74,12 @@ def generate(args, work):
 
     if not torch.cuda.is_available():
         raise RuntimeError("MatLat requires a CUDA or ROCm GPU")
+    table = os.environ.get("PA_MATLAT_LINEAR_TABLE")
+    if table:
+        table = str(Path(table).expanduser().resolve(strict=True))
+        rdna2 = str((HERE / "dev/torch-rdna2/python").resolve())
+        if rdna2 not in sys.path:
+            sys.path.insert(0, rdna2)
     env = dict(os.environ, HF_HUB_OFFLINE="1",
                PYTHONPATH=os.pathsep.join([str(HERE), str(REPO),
                                            os.environ.get("PYTHONPATH", "")]),
@@ -93,14 +100,41 @@ def generate(args, work):
         flags.append("--keep-strips")
     # The SD3.5 components are installed locally; point the config at them.
     flags.append(f"model.pretrained_model_name_or_path={REPO / 'sd35'}")
+    if table and str(HERE / "dev/torch-rdna2/python") not in env["PYTHONPATH"]:
+        env["PYTHONPATH"] = str(HERE / "dev/torch-rdna2/python") + os.pathsep + env["PYTHONPATH"]
     sys.path[:0] = [str(HERE), str(REPO)]
     old_env, old_argv, old_cwd = os.environ, sys.argv, Path.cwd()
+    adapters = ExitStack()
+    setup_restore = None
     try:
         os.environ = env
         sys.argv = [str(REPO / "inference.py"), *flags]
         os.chdir(REPO)  # config, checkpoints and vae_sd35 are repo-relative
+        if table:
+            from mcgen.matdiff import model_loader
+            from torch_rdna2.adaptive_linear import AdaptiveLinear, adapt_linears
+
+            original_setup = model_loader.setup_transformer
+
+            def setup_with_backend(*a, **kw):
+                model, scheduler = original_setup(*a, **kw)
+                weight = next(model.parameters())
+                if weight.dtype != torch.bfloat16 or not weight.is_cuda:
+                    raise RuntimeError("PA_MATLAT_LINEAR_TABLE requires BF16 weights on ROCm")
+                backend = AdaptiveLinear(weight.device, table=table)
+                if backend.table_status != "matched":
+                    raise RuntimeError(f"MatLat linear table mismatch: {backend.table_status}")
+                adapters.enter_context(adapt_linears(model, backend))
+                model._phase5_linear_stats = backend.stats
+                return model, scheduler
+
+            model_loader.setup_transformer = setup_with_backend
+            setup_restore = (model_loader, original_setup)
         runpy.run_path(str(REPO / "inference.py"), run_name="__main__")
     finally:
+        if setup_restore is not None:
+            setup_restore[0].setup_transformer = setup_restore[1]
+        adapters.close()
         os.environ, sys.argv = old_env, old_argv
         os.chdir(old_cwd)
 

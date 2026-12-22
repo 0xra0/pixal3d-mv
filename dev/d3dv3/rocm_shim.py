@@ -9,9 +9,13 @@ Both match the CUDA semantics; see cudavoxelize_torch.py for the voxelizer notes
 import torch
 
 try:
-    from .cudavoxelize_torch import voxelize  # noqa: F401
+    from .cudavoxelize_torch import (  # noqa: F401
+        voxelize, voxelize_patches, voxelize_bitset, backend_report,
+    )
 except ImportError:  # standalone import
-    from cudavoxelize_torch import voxelize  # noqa: F401
+    from cudavoxelize_torch import (  # noqa: F401
+        voxelize, voxelize_patches, voxelize_bitset, backend_report,
+    )
 
 
 def _boundary_loops(boundary_edges):

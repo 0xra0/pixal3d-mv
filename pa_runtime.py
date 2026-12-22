@@ -52,8 +52,13 @@ def naf_problems(env):
     problems = []
     for key, value in NAF_ENV.items():
         allowed = value if isinstance(value, tuple) else (value,)
-        if env.get(key) not in allowed:
-            problems.append(f"{key}={env.get(key, '<unset>')} (needs {' or '.join(allowed)})")
+        actual = env.get(key)
+        # dict(NAF_ENV) is itself a valid environment snapshot: tuple-valued
+        # expectations must compare equal, while a real env supplies one string.
+        ok = actual == value if isinstance(actual, tuple) else actual in allowed
+        if not ok:
+            problems.append(f"{key}={actual if actual is not None else '<unset>'} "
+                            f"(needs {' or '.join(allowed)})")
     return problems
 
 

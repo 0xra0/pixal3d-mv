@@ -1,0 +1,67 @@
+{
+  "schema": "m2mr-diagnostics-v1",
+  "source": "mixamo_character.glb",
+  "generated": "2026-12-14T23:02:17",
+  "frame_count": 179,
+  "fps": 29.669,
+  "threshold_cm": 1.0,
+  "summary": {
+    "self_intersection": {
+      "issue_count": 2,
+      "frame_count": 7,
+      "ranges": [
+        [
+          118,
+          124
+        ]
+      ],
+      "max_depth_cm": 1.85
+    }
+  },
+  "issues": [
+    {
+      "kind": "self_intersection",
+      "parts": [
+        "right_forearm",
+        "right_thigh"
+      ],
+      "ranges": [
+        [
+          118,
+          124
+        ]
+      ],
+      "frame_count": 7,
+      "worst_frame": 119,
+      "max_depth_cm": 1.85,
+      "also_in_rest_pose": false
+    },
+    {
+      "kind": "self_intersection",
+      "parts": [
+        "right_hand",
+        "right_thigh"
+      ],
+      "ranges": [
+        [
+          118,
+          123
+        ]
+      ],
+      "frame_count": 6,
+      "worst_frame": 119,
+      "max_depth_cm": 1.38,
+      "also_in_rest_pose": false
+    }
+  ],
+  "method": {
+    "checks": "Self-intersection only. Floor contact is not checked.",
+    "geometry": "Every frame of the GLB's first animation, posed with the file's own skin (top-4 joint weights, linear blend skinning) \u2014 the mesh a glTF viewer shows.",
+    "parts": "Vertices are grouped into 14 body parts by the Mixamo bones that carry most of their skin weight; fingers belong to the hand.",
+    "test": "A vertex is inside another part when it lies behind that part's nearest surface vertex, against its normal. Depth is that distance, so it is approximate to about the mesh's vertex spacing.",
+    "neighbours": "Parts joined at a joint (e.g. upper arm and forearm, torso and thigh) are not compared with each other: their skins meet at the joint.",
+    "ranges": "Stretches of one pair at most 3 frames apart are reported as one range.",
+    "rest_pose": "Pairs that already intersect in the rest pose are labelled also_in_rest_pose, not removed.",
+    "frames": "Frame numbers match Blender after import (frame = time x fps); the first animation frame is frame 0."
+  }
+}

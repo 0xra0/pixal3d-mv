@@ -32,6 +32,10 @@ if [[ $(git -C "$repo" rev-parse HEAD) != "$comfyrev" ]]; then
     exit 1
 fi
 
+# The local HIP nvdiffrast rasterizer writes an empty buffer. Build the
+# torch-rdna2 Wave32 UV rasterizer so texture baking stays on the GPU.
+"$PYTHON" "$here/dev/torch-rdna2/scripts/build_raster.py"
+
 mkdir -p "$weights"
 echo "Downloading SUPRA-Tex completion weights (~16 GB) into $weights (resumable)..."
 HF_HUB_DISABLE_XET=1 HF_HUB_DOWNLOAD_TIMEOUT=120 "$PYTHON" - "$weights" <<'PY'

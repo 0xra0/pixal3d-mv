@@ -1136,7 +1136,7 @@ def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
 def d3dv3(name, glb=None, resolution=1536, seed=2026):
     """Direct3D-V3 refinement: coarse GLB + RGBA front view -> output/3D/<name>_d3dv3.glb.
 
-    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 fp32 -> 1536 bf16)
+    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 bf16 -> 1536 bf16)
     directly in the ComfyUI env - no server needed. gfx1030 notes: stage dtypes avoid the
     fp16 x0 runaway at 1024/1536; the DINOv3 encoder pass is fp16 with a chunked-SDPA
     wrapper (this torch build only ships the math SDPA backend). The input view must be
@@ -1156,16 +1156,27 @@ def d3dv3(name, glb=None, resolution=1536, seed=2026):
     for p in (repo, runner):
         if not os.path.exists(p):
             sys.exit(f"missing {p} - clone Direct3D-V3 and keep dev/d3dv3/run_d3dv3_cascade.py")
-    if not os.path.isdir(os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3")):
-        sys.exit("no Direct3D-V3 weights at models/direct3d_v3/Direct3D-V3 (wushuang98/Direct3D-V3, ~15 GB)")
+    vox_lib = os.path.join(HERE, "dev", "torch-rdna2", "python", "torch_rdna2",
+                           "_lib", "librdna2_voxelize.so")
+    if not os.path.isfile(vox_lib):
+        sys.exit(f"missing {vox_lib} - run: python dev/torch-rdna2/scripts/build_voxelizer.py")
+    model_dir = os.path.abspath(os.path.expanduser(os.environ.get(
+        "PA_D3DV3_MODEL_DIR", os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3"))))
+    if not os.path.isdir(model_dir):
+        sys.exit(f"no Direct3D-V3 weights at {model_dir} (wushuang98/Direct3D-V3, ~15 GB)")
     out = os.path.join(COMFY, "output", "3D", f"{name}_d3dv3.glb")
     if os.path.exists(out):
         shutil.copy2(out, out + ".prev")  # a rerun must not destroy the last result
     py = sys.executable
-    env = dict(os.environ, PYTHONPATH=f"{COMFY}/.runtime-deps:{repo}",
+    env = dict(os.environ, PYTHONPATH=f"{COMFY}/.runtime-deps:{repo}", PA_D3DV3_MODEL_DIR=model_dir,
+               PA_D3DV3_MODEL_LOAD=os.environ.get("PA_D3DV3_MODEL_LOAD", "staged"),
+               PA_D3DV3_CONTEXT_CACHE_MIB=os.environ.get("PA_D3DV3_CONTEXT_CACHE_MIB", "2048"),
                PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    for key in ("PA_D3DV3_ENCODER_DIR", "PA_D3DV3_LINEAR_TABLE"):
+        if env.get(key):
+            env[key] = os.path.abspath(os.path.expanduser(env[key]))
     print("  mesh:", glb, "->", f"Direct3D-V3 cascade -> {resolution}", f", seed {seed}")
-    r = subprocess.run([py, runner, ref, glb, out, str(resolution)], cwd=repo, env=env)
+    r = subprocess.run([py, runner, ref, glb, out, str(resolution), "--seed", str(seed)], cwd=repo, env=env)
     if r.returncode != 0 or not os.path.isfile(out):
         sys.exit("Direct3D-V3 cascade failed - see the log above")
     print("  next: pa.py prep", name, out, "  then  pa.py texture", name, out)

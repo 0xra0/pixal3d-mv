@@ -1,0 +1,33 @@
+{
+  "triangles": 1000000,
+  "welded_vertices": 497252,
+  "boundary_edges": 0,
+  "edges_incident_to_more_than_two_faces": 0,
+  "component_count": 26,
+  "largest_components": [
+    997732,
+    296,
+    226,
+    148,
+    108,
+    104,
+    100,
+    100
+  ],
+  "bounds": [
+    [
+      -0.3959992825984955,
+      -0.24547943472862244,
+      -0.49933844804763794
+    ],
+    [
+      0.37362122535705566,
+      0.2735564708709717,
+      0.44787925481796265
+    ]
+  ],
+  "embedded_images": 0,
+  "has_base_color_atlas": false,
+  "has_metal_rough_atlas": false,
+  "has_skin": false
+}

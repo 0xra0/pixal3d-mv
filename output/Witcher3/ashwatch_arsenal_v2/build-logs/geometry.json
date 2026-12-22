@@ -1,0 +1,46 @@
+{
+  "ashwatch_cuirass_LOD0": {
+    "triangles": 39950,
+    "vertices": 20421,
+    "bounds_m": [
+      0.6616,
+      0.4119,
+      0.6973
+    ],
+    "reprojected_uv_triangles": 3,
+    "sharp_bevel_faces": 2
+  },
+  "ashwatch_cuirass_LOD1": {
+    "triangles": 24350,
+    "vertices": 12549,
+    "bounds_m": [
+      0.6616,
+      0.4089,
+      0.6972
+    ],
+    "reprojected_uv_triangles": 0,
+    "sharp_bevel_faces": 2
+  },
+  "ashwatch_sword_LOD0": {
+    "triangles": 5820,
+    "vertices": 3066,
+    "bounds_m": [
+      0.2661,
+      0.056,
+      1.167
+    ],
+    "reprojected_uv_triangles": 0,
+    "sharp_bevel_faces": 0
+  },
+  "ashwatch_sword_LOD1": {
+    "triangles": 4268,
+    "vertices": 2258,
+    "bounds_m": [
+      0.2661,
+      0.056,
+      1.167
+    ],
+    "reprojected_uv_triangles": 0,
+    "sharp_bevel_faces": 0
+  }
+}

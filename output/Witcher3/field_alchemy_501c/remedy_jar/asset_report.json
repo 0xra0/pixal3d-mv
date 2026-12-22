@@ -1,0 +1,1003 @@
+{
+  "schema_version": 2,
+  "name": "remedy_jar",
+  "engine": "witcher3",
+  "engine_preset": {
+    "normal": "template-dependent",
+    "packed": "separate source maps",
+    "preferred_format": "fbx",
+    "units": "meters",
+    "game": "The Witcher 3 Remastered",
+    "redengine": 3,
+    "tool": "REDkit"
+  },
+  "source": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/source/remedy_jar.blend",
+  "source_sha256": "2066587cf4fb4e933d51989685072131c066ad1c5f9ad736ba854b79631bd513",
+  "blender": "5.2.2 LTS",
+  "options": {
+    "src": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/source/remedy_jar.blend",
+    "dst": "/mnt/sata/projects/pixal3d-mv/output/Witcher3/field_alchemy_501c/remedy_jar",
+    "faces": 6500,
+    "source_up": "auto",
+    "yaw": 0,
+    "repair": "full",
+    "angle": 35,
+    "unwrap": "smart",
+    "uv_method": "xatlas",
+    "uv_angle": 66,
+    "uv_merge_faces": 20,
+    "texture_size": 1024,
+    "uv_margin_px": 4,
+    "weld_distance": 1e-06,
+    "hole_max_edges": null,
+    "hole_max_diameter": 0.03,
+    "min_component_faces": 0,
+    "dust_size": 0.015,
+    "smooth_iterations": 0,
+    "smooth_factor": 0.2,
+    "voxel_size": 0,
+    "quad_faces": 0,
+    "multires": 0,
+    "materials": "bake",
+    "formats": [
+      "glb",
+      "fbx",
+      "blend"
+    ],
+    "strict": false,
+    "preset": "prop",
+    "engine": "witcher3",
+    "game_version": "5.01c",
+    "red_template": null,
+    "name": "remedy_jar",
+    "source_object": null,
+    "alpha_mode": "auto",
+    "two_sided": false,
+    "regions": null,
+    "surface_smooth": 0,
+    "surface_factor": 0.15,
+    "feature_angle": 55,
+    "protect_component_size": 0.12,
+    "retopology": "decimate",
+    "lod_ratios": [
+      1.0,
+      0.48
+    ],
+    "collision": "hull",
+    "collision_max_hulls": 16,
+    "size_meters": 0,
+    "pivot": "source",
+    "pack_method": "CONVEX",
+    "uv_relax": true,
+    "chart_merge_angle": 20,
+    "max_chart_faces": 512,
+    "pack_search": false,
+    "pack_timeout": 20,
+    "bake_samples": 8,
+    "cage_extrusion": 0.01,
+    "ray_distance": 0.05,
+    "preview_size": 320,
+    "turntable_views": 4,
+    "skip_previews": false,
+    "quality": "review",
+    "min_uv_coverage": 0.4,
+    "max_vertices": 60000,
+    "max_materials": 1,
+    "max_texture_mib": 128,
+    "max_bake_miss": 0.02,
+    "max_shape_error": 0.02,
+    "engine_bin": null,
+    "engine_project": null,
+    "engine_check": "auto",
+    "texture_from": null
+  },
+  "stages": {
+    "1_component_cleanup": "completed",
+    "3_uv_efficiency": "completed",
+    "2_high_to_low_bake": "completed",
+    "4_budgets": "completed",
+    "5_lods": "completed",
+    "6_collision_engine_presets": "completed",
+    "7_quality_gates": "completed"
+  },
+  "status": "review_required",
+  "normalization": {
+    "scale_factor": 1.0,
+    "source_pivot": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "units": "meters",
+    "size_was_explicit": false
+  },
+  "components": [
+    {
+      "id": 0,
+      "source_triangles": 932,
+      "protected": false,
+      "diagonal": 0.4942937018273174,
+      "bounds": [
+        [
+          -0.12300000339746475,
+          -0.12300000339746475,
+          0.0
+        ],
+        [
+          0.12300000339746475,
+          0.12300001084804535,
+          0.3511328101158142
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 932
+    },
+    {
+      "id": 1,
+      "source_triangles": 780,
+      "protected": false,
+      "diagonal": 0.19695251815036896,
+      "bounds": [
+        [
+          -0.06941884011030197,
+          -0.06947970390319824,
+          0.28325217962265015
+        ],
+        [
+          0.06949999928474426,
+          0.06947970390319824,
+          0.2967478334903717
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 780
+    },
+    {
+      "id": 2,
+      "source_triangles": 780,
+      "protected": false,
+      "diagonal": 0.19695251815036896,
+      "bounds": [
+        [
+          -0.06941884011030197,
+          -0.06947970390319824,
+          0.28325217962265015
+        ],
+        [
+          0.06949999928474426,
+          0.06947970390319824,
+          0.2967478334903717
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 780
+    },
+    {
+      "id": 3,
+      "source_triangles": 290,
+      "protected": false,
+      "diagonal": 0.1219088616807996,
+      "bounds": [
+        [
+          0.023313088342547417,
+          -0.12660306692123413,
+          0.20071519911289215
+        ],
+        [
+          0.057009562849998474,
+          -0.05434335023164749,
+          0.29293695092201233
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 290
+    },
+    {
+      "id": 4,
+      "source_triangles": 236,
+      "protected": false,
+      "diagonal": 0.19405411948373505,
+      "bounds": [
+        [
+          -0.06599999964237213,
+          -0.06599999964237213,
+          0.3269999921321869
+        ],
+        [
+          0.06599999964237213,
+          0.06599999964237213,
+          0.3799999952316284
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 236
+    },
+    {
+      "id": 5,
+      "source_triangles": 212,
+      "protected": false,
+      "diagonal": 0.3111640072330827,
+      "bounds": [
+        [
+          -0.11000000685453415,
+          -0.10999999940395355,
+          0.19760000705718994
+        ],
+        [
+          0.10999999940395355,
+          0.10999999940395355,
+          0.20239999890327454
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 212
+    },
+    {
+      "id": 6,
+      "source_triangles": 212,
+      "protected": false,
+      "diagonal": 0.3479243804164361,
+      "bounds": [
+        [
+          -0.12300000339746475,
+          -0.12300000339746475,
+          0.08079999685287476
+        ],
+        [
+          0.12300000339746475,
+          0.12300001084804535,
+          0.0851999968290329
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 212
+    },
+    {
+      "id": 7,
+      "source_triangles": 212,
+      "protected": false,
+      "diagonal": 0.34512026577544563,
+      "bounds": [
+        [
+          -0.12200000137090683,
+          -0.12200000137090683,
+          0.06499999761581421
+        ],
+        [
+          0.12200000137090683,
+          0.12199999392032623,
+          0.07100000977516174
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 212
+    },
+    {
+      "id": 8,
+      "source_triangles": 140,
+      "protected": false,
+      "diagonal": 0.09646019371666478,
+      "bounds": [
+        [
+          -0.008000001311302185,
+          -0.13300000131130219,
+          0.16551654040813446
+        ],
+        [
+          0.06000000238418579,
+          -0.11900000274181366,
+          0.23248346149921417
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 140
+    },
+    {
+      "id": 9,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.017521403432446257,
+      "bounds": [
+        [
+          0.024500001221895218,
+          -0.13650000095367432,
+          0.20149999856948853
+        ],
+        [
+          0.027499999850988388,
+          -0.13350000977516174,
+          0.21849998831748962
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 10,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.01851197754514726,
+      "bounds": [
+        [
+          0.029971670359373093,
+          -0.13650000095367432,
+          0.18637509644031525
+        ],
+        [
+          0.04002832993865013,
+          -0.13350000977516174,
+          0.20162491500377655
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 11,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.01851197754514726,
+      "bounds": [
+        [
+          0.010971670970320702,
+          -0.13650000095367432,
+          0.1883750855922699
+        ],
+        [
+          0.02102833054959774,
+          -0.13350000977516174,
+          0.2036249041557312
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 12,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03736307432472082,
+      "bounds": [
+        [
+          0.026272080838680267,
+          -0.11597999930381775,
+          0.11527208983898163
+        ],
+        [
+          0.05172792077064514,
+          -0.10597999393939972,
+          0.1407279223203659
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 13,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03736307432472082,
+      "bounds": [
+        [
+          -0.012727919965982437,
+          -0.12300000339746475,
+          0.13027209043502808
+        ],
+        [
+          0.012727919965982437,
+          -0.11299999803304672,
+          0.15572792291641235
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    },
+    {
+      "id": 14,
+      "source_triangles": 44,
+      "protected": true,
+      "diagonal": 0.03736307120893528,
+      "bounds": [
+        [
+          -0.051727913320064545,
+          -0.11597999930381775,
+          0.11527208983898163
+        ],
+        [
+          -0.02627207711338997,
+          -0.10597999393939972,
+          0.1407279223203659
+        ]
+      ],
+      "region_actions": [],
+      "high_triangles": 44
+    }
+  ],
+  "repair": {
+    "welded_vertices": 0,
+    "degenerate_faces": 0,
+    "split_edges": 0,
+    "holes_filled": 0,
+    "holes_skipped": 0,
+    "loose_elements": 0,
+    "component_faces_removed": 0,
+    "dust_faces_removed": 0,
+    "split_vertices": 0,
+    "duplicate_faces_removed": 0,
+    "collapsed_skin_vertices": 12
+  },
+  "component_triangle_budgets": [
+    932,
+    780,
+    780,
+    290,
+    236,
+    212,
+    212,
+    212,
+    140,
+    44,
+    44,
+    44,
+    44,
+    44,
+    44
+  ],
+  "reduction_fallbacks": [],
+  "uv": {
+    "quality": {
+      "vertices": 2055,
+      "faces": 4058,
+      "triangles": 4058,
+      "boundary_edges": 0,
+      "overconnected_edges": 0,
+      "nonmanifold_vertices": 0,
+      "loose_edges": 0,
+      "loose_vertices": 0,
+      "degenerate_faces": 0,
+      "uv_layer": "GameUV",
+      "invalid_uv_corners": 0,
+      "zero_area_uv_faces": 0,
+      "uv_area_sum": 0.6725717178627184,
+      "uv_overlap_check": "complete",
+      "uv_overlap_pairs": 0,
+      "uv_overlap_samples": [],
+      "uv_overlap_faces": []
+    },
+    "metrics": {
+      "islands": 121,
+      "islands_under_one_pixel": 0,
+      "coverage": 0.6725717178627183,
+      "texel_density_pixels_per_meter": {
+        "p10": 801.120855027061,
+        "median": 1066.2332061732782,
+        "p90": 1166.1743882214219
+      }
+    },
+    "pack_candidates": [
+      {
+        "method": "xatlas",
+        "coverage": 0.6725717178627184
+      }
+    ],
+    "isolated_faces": 0,
+    "chart_relaxation": {
+      "enabled": false
+    },
+    "method": "xatlas",
+    "method_fallback": null,
+    "degenerate_faces_removed": 0
+  },
+  "lod_uvs": [
+    {
+      "quality": {
+        "vertices": 2055,
+        "faces": 4058,
+        "triangles": 4058,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6725717178627184,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "metrics": {
+        "islands": 121,
+        "islands_under_one_pixel": 0,
+        "coverage": 0.6725717178627183,
+        "texel_density_pixels_per_meter": {
+          "p10": 801.120855027061,
+          "median": 1066.2332061732782,
+          "p90": 1166.1743882214219
+        }
+      },
+      "pack_candidates": [
+        {
+          "method": "xatlas",
+          "coverage": 0.6725717178627184
+        }
+      ],
+      "isolated_faces": 0,
+      "chart_relaxation": {
+        "enabled": false
+      },
+      "method": "xatlas",
+      "method_fallback": null,
+      "degenerate_faces_removed": 0
+    },
+    {
+      "quality": {
+        "vertices": 991,
+        "faces": 1930,
+        "triangles": 1930,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6559013162149718,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "metrics": {
+        "islands": 162,
+        "islands_under_one_pixel": 0,
+        "coverage": 0.6559013162149723,
+        "texel_density_pixels_per_meter": {
+          "p10": 497.00420650137727,
+          "median": 534.3852386509791,
+          "p90": 597.5750825408729
+        }
+      },
+      "pack_candidates": [
+        {
+          "method": "xatlas",
+          "coverage": 0.6559013162149718
+        }
+      ],
+      "isolated_faces": 0,
+      "chart_relaxation": {
+        "enabled": false
+      },
+      "method": "xatlas",
+      "method_fallback": null,
+      "degenerate_faces_removed": 0
+    }
+  ],
+  "bake_groups": {
+    "groups": 7,
+    "physical_components": 15,
+    "max_components_per_group": 32
+  },
+  "bake": {
+    "method": "matched_component_selected_to_active",
+    "cage_fraction": 0.01,
+    "ray_distance_fraction_without_cage": 0.05,
+    "projection_miss": [
+      {
+        "lod": 0,
+        "uv_pixels": 705280,
+        "fraction": 0.0,
+        "inverted_dense_blocks": 0
+      },
+      {
+        "lod": 1,
+        "uv_pixels": 172015,
+        "fraction": 0.0,
+        "inverted_dense_blocks": 0
+      }
+    ],
+    "source_materials_present": true,
+    "alpha_mode": "opaque",
+    "emission_used": false,
+    "basecolor_black_fraction": 0.0,
+    "runtime_rgba8_mip_estimate_mib": 33.333333333333336,
+    "runtime_estimate_excludes_platform_compression": true,
+    "paths": {
+      "normal_lod0": "textures/lod0/normal_lod0.png",
+      "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+      "basecolor": "textures/lod0/basecolor.png",
+      "roughness": "textures/lod0/roughness.png",
+      "metallic": "textures/lod0/metallic.png",
+      "ao": "textures/lod0/ao.png",
+      "emission": "textures/lod0/emission.png",
+      "orm": "textures/lod0/orm.png",
+      "normal_lod1": "textures/lod1/normal_lod0.png",
+      "normal_dx_lod1": "textures/lod1/normal_dx_lod0.png"
+    },
+    "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+    "index": 0,
+    "lod_bakes": [
+      {
+        "method": "matched_component_selected_to_active",
+        "cage_fraction": 0.01,
+        "ray_distance_fraction_without_cage": 0.05,
+        "projection_miss": [
+          {
+            "lod": 0,
+            "uv_pixels": 705280,
+            "fraction": 0.0,
+            "inverted_dense_blocks": 0
+          }
+        ],
+        "source_materials_present": true,
+        "alpha_mode": "opaque",
+        "emission_used": false,
+        "basecolor_black_fraction": 0.0,
+        "runtime_rgba8_mip_estimate_mib": 26.666666666666668,
+        "runtime_estimate_excludes_platform_compression": true,
+        "paths": {
+          "normal_lod0": "textures/lod0/normal_lod0.png",
+          "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+          "basecolor": "textures/lod0/basecolor.png",
+          "roughness": "textures/lod0/roughness.png",
+          "metallic": "textures/lod0/metallic.png",
+          "ao": "textures/lod0/ao.png",
+          "emission": "textures/lod0/emission.png",
+          "orm": "textures/lod0/orm.png"
+        },
+        "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+        "index": 0
+      },
+      {
+        "method": "matched_component_selected_to_active",
+        "cage_fraction": 0.01,
+        "ray_distance_fraction_without_cage": 0.05,
+        "projection_miss": [
+          {
+            "lod": 0,
+            "uv_pixels": 172015,
+            "fraction": 0.0,
+            "inverted_dense_blocks": 0
+          }
+        ],
+        "source_materials_present": true,
+        "alpha_mode": "opaque",
+        "emission_used": false,
+        "basecolor_black_fraction": 0.0018486759875592244,
+        "runtime_rgba8_mip_estimate_mib": 6.666666666666667,
+        "runtime_estimate_excludes_platform_compression": true,
+        "paths": {
+          "normal_lod0": "textures/lod1/normal_lod0.png",
+          "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+          "basecolor": "textures/lod1/basecolor.png",
+          "roughness": "textures/lod1/roughness.png",
+          "metallic": "textures/lod1/metallic.png",
+          "ao": "textures/lod1/ao.png",
+          "emission": "textures/lod1/emission.png",
+          "orm": "textures/lod1/orm.png"
+        },
+        "runtime_estimate_basis": "Separate source maps; native texture packing/compression not configured",
+        "index": 1
+      }
+    ],
+    "lods_use_independent_validated_atlases": true
+  },
+  "lods": [
+    {
+      "index": 0,
+      "ratio": 1.0,
+      "files": {
+        "glb": "meshes/remedy_jar_LOD0.glb",
+        "fbx": "meshes/remedy_jar_LOD0.fbx"
+      },
+      "quality": {
+        "vertices": 2055,
+        "faces": 4058,
+        "triangles": 4058,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6725717178627184,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "export_metrics": {
+        "triangles": 4058,
+        "vertices": 4544,
+        "materials": 1,
+        "primitives": 1,
+        "bytes": 3405580
+      },
+      "shape_error": {
+        "max_relative": 0.0,
+        "p95_relative": 0.0,
+        "samples": 2055,
+        "direction": "low_vertices_to_high_surface"
+      },
+      "textures": {
+        "normal_lod0": "textures/lod0/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+        "basecolor": "textures/lod0/basecolor.png",
+        "roughness": "textures/lod0/roughness.png",
+        "metallic": "textures/lod0/metallic.png",
+        "ao": "textures/lod0/ao.png",
+        "emission": "textures/lod0/emission.png",
+        "orm": "textures/lod0/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "screen_height": 0.5
+    },
+    {
+      "index": 1,
+      "ratio": 0.48,
+      "files": {
+        "glb": "meshes/remedy_jar_LOD1.glb",
+        "fbx": "meshes/remedy_jar_LOD1.fbx"
+      },
+      "quality": {
+        "vertices": 991,
+        "faces": 1930,
+        "triangles": 1930,
+        "boundary_edges": 0,
+        "overconnected_edges": 0,
+        "nonmanifold_vertices": 0,
+        "loose_edges": 0,
+        "loose_vertices": 0,
+        "degenerate_faces": 0,
+        "uv_layer": "GameUV",
+        "invalid_uv_corners": 0,
+        "zero_area_uv_faces": 0,
+        "uv_area_sum": 0.6559013162149724,
+        "uv_overlap_check": "complete",
+        "uv_overlap_pairs": 0,
+        "uv_overlap_samples": [],
+        "uv_overlap_faces": []
+      },
+      "export_metrics": {
+        "triangles": 1930,
+        "vertices": 2533,
+        "materials": 1,
+        "primitives": 1,
+        "bytes": 1126404
+      },
+      "shape_error": {
+        "max_relative": 0.0025757171657124125,
+        "p95_relative": 0.0020193215588819122,
+        "samples": 991,
+        "direction": "low_vertices_to_high_surface"
+      },
+      "textures": {
+        "normal_lod0": "textures/lod1/normal_lod0.png",
+        "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+        "basecolor": "textures/lod1/basecolor.png",
+        "roughness": "textures/lod1/roughness.png",
+        "metallic": "textures/lod1/metallic.png",
+        "ao": "textures/lod1/ao.png",
+        "emission": "textures/lod1/emission.png",
+        "orm": "textures/lod1/orm.png"
+      },
+      "alpha_mode": "opaque",
+      "emission_used": false,
+      "screen_height": 0.01
+    }
+  ],
+  "collision": {
+    "mode": "hull",
+    "hulls": 1,
+    "triangles": 656,
+    "glb": "meshes/remedy_jar_Collision.glb"
+  },
+  "redengine_handoff": {
+    "manifest": "redengine/handoff.json",
+    "instructions": "redengine/IMPORT.md",
+    "status": "prepared_for_manual_import",
+    "native_import_status": "not_run",
+    "details": {
+      "schema_version": 1,
+      "engine": "witcher3",
+      "requested_game_version": "5.01c",
+      "version_compatibility": "unverified",
+      "native_import_status": "not_run",
+      "asset_type": "static_prop",
+      "native_template_depot_path": null,
+      "native_resources_generated": false,
+      "lod_policy": "Separate native mesh targets with independent textures; no automatic native LOD assembly",
+      "normal_policy": "GLB preview uses OpenGL. OpenGL and DirectX source maps supplied; match the native shader template.",
+      "material_policy": "Source PBR maps require native shader assignment; ORM is a preview, not a REDengine convention",
+      "collision_policy": "Reference hulls only; assign/cook native physics in the game tools",
+      "reference": "https://cdprojektred.atlassian.net/wiki/spaces/W3REDkit/pages/6326771",
+      "lods": [
+        {
+          "source_lod": 0,
+          "role": "primary",
+          "textures": {
+            "normal_lod0": "textures/lod0/normal_lod0.png",
+            "normal_dx_lod0": "textures/lod0/normal_dx_lod0.png",
+            "basecolor": "textures/lod0/basecolor.png",
+            "roughness": "textures/lod0/roughness.png",
+            "metallic": "textures/lod0/metallic.png",
+            "ao": "textures/lod0/ao.png",
+            "emission": "textures/lod0/emission.png",
+            "orm": "textures/lod0/orm.png"
+          },
+          "alpha_mode": "opaque",
+          "emission_used": false,
+          "mesh": "meshes/remedy_jar_LOD0.fbx"
+        },
+        {
+          "source_lod": 1,
+          "role": "alternative mesh target",
+          "textures": {
+            "normal_lod0": "textures/lod1/normal_lod0.png",
+            "normal_dx_lod0": "textures/lod1/normal_dx_lod0.png",
+            "basecolor": "textures/lod1/basecolor.png",
+            "roughness": "textures/lod1/roughness.png",
+            "metallic": "textures/lod1/metallic.png",
+            "ao": "textures/lod1/ao.png",
+            "emission": "textures/lod1/emission.png",
+            "orm": "textures/lod1/orm.png"
+          },
+          "alpha_mode": "opaque",
+          "emission_used": false,
+          "mesh": "meshes/remedy_jar_LOD1.fbx"
+        }
+      ],
+      "collision_reference": "redengine/remedy_jar_collision_reference.fbx"
+    }
+  },
+  "previews": {
+    "images": [
+      {
+        "label": "high_00",
+        "file": "previews/high_00.png"
+      },
+      {
+        "label": "lod0_clay_00",
+        "file": "previews/lod0_clay_00.png"
+      },
+      {
+        "label": "lod1_clay_00",
+        "file": "previews/lod1_clay_00.png"
+      },
+      {
+        "label": "lod0_wire_00",
+        "file": "previews/lod0_wire_00.png"
+      },
+      {
+        "label": "lod0_checker_00",
+        "file": "previews/lod0_checker_00.png"
+      },
+      {
+        "label": "high_01",
+        "file": "previews/high_01.png"
+      },
+      {
+        "label": "lod0_clay_01",
+        "file": "previews/lod0_clay_01.png"
+      },
+      {
+        "label": "lod1_clay_01",
+        "file": "previews/lod1_clay_01.png"
+      },
+      {
+        "label": "lod0_wire_01",
+        "file": "previews/lod0_wire_01.png"
+      },
+      {
+        "label": "lod0_checker_01",
+        "file": "previews/lod0_checker_01.png"
+      },
+      {
+        "label": "high_02",
+        "file": "previews/high_02.png"
+      },
+      {
+        "label": "lod0_clay_02",
+        "file": "previews/lod0_clay_02.png"
+      },
+      {
+        "label": "lod1_clay_02",
+        "file": "previews/lod1_clay_02.png"
+      },
+      {
+        "label": "lod0_wire_02",
+        "file": "previews/lod0_wire_02.png"
+      },
+      {
+        "label": "lod0_checker_02",
+        "file": "previews/lod0_checker_02.png"
+      },
+      {
+        "label": "high_03",
+        "file": "previews/high_03.png"
+      },
+      {
+        "label": "lod0_clay_03",
+        "file": "previews/lod0_clay_03.png"
+      },
+      {
+        "label": "lod1_clay_03",
+        "file": "previews/lod1_clay_03.png"
+      },
+      {
+        "label": "lod0_wire_03",
+        "file": "previews/lod0_wire_03.png"
+      },
+      {
+        "label": "lod0_checker_03",
+        "file": "previews/lod0_checker_03.png"
+      }
+    ],
+    "silhouette": [
+      {
+        "lod": 0,
+        "minimum_iou": 1.0,
+        "views": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "lod": 1,
+        "minimum_iou": 0.99765476348511,
+        "views": [
+          0.9978311866507326,
+          0.9988191479698428,
+          0.99765476348511,
+          0.9987283131982924
+        ]
+      }
+    ]
+  },
+  "quality": {
+    "issues": [
+      {
+        "code": "scale_unverified",
+        "severity": "review",
+        "message": "Source units were assumed to be meters; verify the intended real-world dimensions."
+      },
+      {
+        "code": "redengine_native_import",
+        "severity": "review",
+        "message": "REDengine handoff needs native material, LOD and collision setup, cooking and in-game validation; see redengine/IMPORT.md."
+      },
+      {
+        "code": "redengine_template",
+        "severity": "review",
+        "message": "Choose a compatible native .mesh/.w2mesh template or REDkit resource before integration."
+      },
+      {
+        "code": "surface_review",
+        "severity": "info",
+        "message": "Review the intended shape: automatic smoothing/remeshing cannot identify every generated fold."
+      }
+    ],
+    "technical_passed": true,
+    "review_required": true,
+    "shipping_certified": false
+  },
+  "editable_blend": "remedy_jar.blend",
+  "validation_passed": true,
+  "engine_check": {
+    "status": "not_run",
+    "engine": "witcher3",
+    "reason": "Native WolvenKit/REDkit import adapter is not implemented; follow redengine/IMPORT.md and test in game"
+  },
+  "review_page": "review.html"
+}

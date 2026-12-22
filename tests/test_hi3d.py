@@ -21,15 +21,22 @@ import pa
 class Hi3dArgumentsTests(unittest.TestCase):
     def test_defaults_and_positionals(self):
         self.assertEqual(pa.hi3d_arguments([]), dict(glb=None, seed=0, resolution=1024, steps=25,
-                                                     cpu_offload=False, offline=False))
+                                                     cpu_offload=False, offline=False,
+                                                     local=False, chain=False))
         self.assertEqual(pa.hi3d_arguments(["x/raw.glb", "7", "--resolution", "512", "--steps", "30",
                                             "--cpu-offload", "--offline"]),
-                         dict(glb="x/raw.glb", seed=7, resolution=512, steps=30, cpu_offload=True, offline=True))
+                         dict(glb="x/raw.glb", seed=7, resolution=512, steps=30, cpu_offload=True,
+                              offline=True, local=False, chain=False))
 
     def test_flags_in_either_order_and_form(self):
         args = pa.hi3d_arguments(["--resolution=1536", "--cpu-offload", "--steps=10", "m.glb", "3"])
         self.assertEqual((args["glb"], args["seed"], args["resolution"], args["steps"], args["cpu_offload"]),
                          ("m.glb", 3, 1536, 10, True))
+
+    def test_local_and_chain_flags_reach_the_parser(self):
+        args = pa.hi3d_arguments(["m.glb", "--local", "--chain"])
+        self.assertTrue(args["local"])
+        self.assertTrue(args["chain"])
 
     def test_rejects_malformed_arguments(self):
         for bad in (["--resolution", "999"], ["--resolution"], ["--resolution", "abc"], ["--resolution="],

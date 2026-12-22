@@ -1,0 +1,84 @@
+{
+  "game_build": "5.0.0.1090142 (Steam build 26238013)",
+  "windowed_resolution": [
+    1280,
+    720
+  ],
+  "gameplay_reached": true,
+  "probe_completed": true,
+  "controls": {
+    "vanilla_single_backslash": "control vanilla single loaded",
+    "vanilla_doubled_backslashes": "control vanilla doubled FAILED",
+    "installed_mod_texture": "control installed texture loaded",
+    "chest_doubled_backslashes": "control chest doubled FAILED"
+  },
+  "props": {
+    "field_chest": {
+      "mesh_loaded": true,
+      "material_slots": 2,
+      "textures_loaded": [
+        "field_chest_mat000_d01.xbm",
+        "field_chest_mat000_n01.xbm",
+        "field_chest_mat001_d01.xbm",
+        "field_chest_mat001_n01.xbm"
+      ]
+    },
+    "copper_alembic": {
+      "mesh_loaded": true,
+      "material_slots": 2,
+      "textures_loaded": [
+        "copper_alembic_mat000_d01.xbm",
+        "copper_alembic_mat000_n01.xbm",
+        "copper_alembic_mat001_d01.xbm",
+        "copper_alembic_mat001_n01.xbm"
+      ]
+    },
+    "remedy_jar": {
+      "mesh_loaded": true,
+      "material_slots": 2,
+      "textures_loaded": [
+        "remedy_jar_mat000_d01.xbm",
+        "remedy_jar_mat000_n01.xbm",
+        "remedy_jar_mat001_d01.xbm",
+        "remedy_jar_mat001_n01.xbm"
+      ]
+    }
+  },
+  "script_log": [
+    "control vanilla single loaded",
+    "control vanilla doubled FAILED",
+    "control installed texture loaded",
+    "control chest doubled FAILED",
+    "field_chest mesh loaded; material slots 2",
+    "field_chest_mat000_d01.xbm loaded",
+    "field_chest_mat000_n01.xbm loaded",
+    "field_chest_mat001_d01.xbm loaded",
+    "field_chest_mat001_n01.xbm loaded",
+    "copper_alembic mesh loaded; material slots 2",
+    "copper_alembic_mat000_d01.xbm loaded",
+    "copper_alembic_mat000_n01.xbm loaded",
+    "copper_alembic_mat001_d01.xbm loaded",
+    "copper_alembic_mat001_n01.xbm loaded",
+    "remedy_jar mesh loaded; material slots 2",
+    "remedy_jar_mat000_d01.xbm loaded",
+    "remedy_jar_mat000_n01.xbm loaded",
+    "remedy_jar_mat001_d01.xbm loaded",
+    "remedy_jar_mat001_n01.xbm loaded",
+    "FIELD_ALCHEMY_PATH_PROBE_DONE"
+  ],
+  "cleanup": {
+    "session_ended": true,
+    "game_closed": true,
+    "journal_cleared": true,
+    "temporary_mod_removed": true,
+    "loaded_save_unchanged": true,
+    "save_counts": {
+      "changed": 0,
+      "deleted": 0,
+      "quen": 0,
+      "tainted": 0,
+      "unexpected": 0,
+      "user": 0
+    }
+  }
+}

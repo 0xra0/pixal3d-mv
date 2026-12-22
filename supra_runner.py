@@ -179,9 +179,10 @@ def main(glb, image, pbr_dir, output, texture_size, seed, vae_root, pretrained):
 
         # This rig's HIP nvdiffrast build rasterizes nothing, so to_glb bakes an
         # all-black atlas from an otherwise healthy material volume. Install the
-        # CPU UV rasterizer fallback before the pipeline imports mesh_export.
-        from supra_hip_raster import install_fallback
+        # torch-rdna2 Wave32 GPU UV rasterizer before mesh_export is imported.
+        from supra_hip_raster import backend_report, install_fallback
         install_fallback()
+        backend_report()
 
         from supratex.inference.pipeline import run_completion
 
@@ -197,6 +198,7 @@ def main(glb, image, pbr_dir, output, texture_size, seed, vae_root, pretrained):
             seed=seed, device="cuda", texture_size=texture_size, decimation_target=500000,
             texture_format="png", remove_floaters=False,
         )
+        backend_report()  # post-run: confirms the GPU rasterizer was actually called
         print("SUPRA-Tex GLB:", output, flush=True)
     except BaseException:
         # A failed run must not block the next attempt with a stale staging dir.

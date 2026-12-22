@@ -152,6 +152,7 @@ print(json.dumps({'path': utils3d.__file__,
             original = pipeline.run_completion
             original_fit = supra_runner.fit_alignment
             original_raster = supra_hip_raster.install_fallback
+            original_report = supra_hip_raster.backend_report
             calls = []
 
             def fake(**kwargs):
@@ -162,6 +163,7 @@ print(json.dumps({'path': utils3d.__file__,
             pipeline.run_completion = fake
             supra_runner.fit_alignment = lambda verts, condition: (verts, 1.0)
             supra_hip_raster.install_fallback = lambda: None
+            supra_hip_raster.backend_report = lambda: {"active": "gpu"}
             try:
                 with self.assertRaisesRegex(RuntimeError, "simulated completion failure"):
                     supra_runner.main(glb, image, pbr, out, 1024, 42, vae, weights)
@@ -172,6 +174,7 @@ print(json.dumps({'path': utils3d.__file__,
                 pipeline.run_completion = original
                 supra_runner.fit_alignment = original_fit
                 supra_hip_raster.install_fallback = original_raster
+                supra_hip_raster.backend_report = original_report
         self.assertEqual(len(calls), 2)
         self.assertEqual(set(calls), {str(work)})
 
@@ -213,7 +216,9 @@ print(json.dumps({'path': utils3d.__file__,
             supra_runner.fit_alignment = lambda verts, condition: (verts, 1.0)
             import supra_hip_raster
             original_raster = supra_hip_raster.install_fallback
+            original_report = supra_hip_raster.backend_report
             supra_hip_raster.install_fallback = lambda: None
+            supra_hip_raster.backend_report = lambda: {"active": "gpu"}
             try:
                 supra_runner.main(glb, image, pbr, out, 1024, 42,
                                   Path(tmp) / "vae", Path(tmp) / "weights")
@@ -221,6 +226,7 @@ print(json.dumps({'path': utils3d.__file__,
                 pipeline.run_completion = original
                 supra_runner.fit_alignment = original_fit
                 supra_hip_raster.install_fallback = original_raster
+                supra_hip_raster.backend_report = original_report
         self.assertAlmostEqual(captured["camera"]["camera_angle_x"], np.deg2rad(49.13), places=6)
         self.assertAlmostEqual(captured["camera"]["distance"],
                                0.5 / np.tan(np.deg2rad(49.13) / 2), places=6)
@@ -255,6 +261,148 @@ class SupraTexRasterFallbackTests(unittest.TestCase):
         self.assertAlmostEqual(float(uv[0, 0, 0, 0]), 0.0625, places=4)
         self.assertAlmostEqual(float(uv[0, 7, 7, 1]), 0.0625, places=4)
         self.assertAlmostEqual(float(uv[0, 0, 0, 1]), 0.9375, places=4)
+
+
+
+class SupraTexHipRasterTests(unittest.TestCase):
+    """Regression tests for the native gfx1030 UV rasterizer."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import torch
+            from torch_rdna2 import raster
+        except ImportError as exc:
+            raise unittest.SkipTest(f"GPU raster deps unavailable: {exc}")
+        if not torch.cuda.is_available() or not raster.available():
+            raise unittest.SkipTest("gfx1030 HIP rasterizer unavailable")
+        cls.torch = torch
+        cls.raster = raster
+
+    def _compare(self, pos, tri, size):
+        from supra_hip_raster import _rasterize_cpu
+
+        cpu, _ = _rasterize_cpu(pos.cpu(), tri.cpu(), (size, size))
+        gpu, db = self.raster.rasterize(None, pos.cuda(), tri.cuda(), [size, size])
+        self.torch.cuda.synchronize()
+        self.assertTrue(self.torch.equal(cpu.cuda(), gpu))
+        self.assertFalse(bool(self.torch.isnan(gpu).any()))
+        self.assertFalse(bool(self.torch.isinf(gpu).any()))
+        self.assertEqual(int((gpu[..., 3] > 0).sum()), int((cpu[..., 3] > 0).sum()))
+        self.assertEqual(int(db.count_nonzero()), 0)
+        return gpu
+
+    def test_quad_and_depth_tie_match_cpu_exactly(self):
+        quad = self.torch.tensor([[[-1., -1., 0., 1.], [1., -1., 0., 1.],
+                                   [-1., 1., 0., 1.], [1., 1., 0., 1.]]])
+        faces = self.torch.tensor([[0, 1, 2], [1, 3, 2]], dtype=self.torch.int32)
+        rast = self._compare(quad, faces, 8)
+        self.assertEqual(sorted(set(rast[..., 3].unique().tolist())), [1., 2.])
+
+        pos = self.torch.tensor([[[-0.8, -0.8, 0.2, 1.], [0.8, -0.8, 0.2, 1.],
+                                  [0., 0.8, 0.2, 1.], [-0.6, -0.6, -0.3, 1.],
+                                  [0.6, -0.6, -0.3, 1.], [0., 0.6, -0.3, 1.],
+                                  [-1., -1., 0.5, 1.], [1., -1., 0.5, 1.],
+                                  [1., 1., 0.5, 1.]]])
+        faces = self.torch.tensor([[0, 1, 2], [3, 4, 5], [6, 7, 8]], dtype=self.torch.int32)
+        self._compare(pos, faces, 64)
+
+    def test_real_mesh_at_production_resolution_matches_cpu(self):
+        glb = Path(__file__).resolve().parents[1] / "output" / "Miku" / "axe512" / "textured_mesh.glb"
+        if not glb.is_file():
+            self.skipTest("representative production mesh not present")
+        mesh = trimesh.load(str(glb), force="mesh")
+        uv = mesh.visual.uv
+        if uv is None or len(uv) != len(mesh.vertices):
+            self.skipTest("mesh has no per-vertex UVs")
+        pos = self.torch.tensor(uv * 2 - 1, dtype=self.torch.float32).unsqueeze(0)
+        pos = self.torch.cat([pos, self.torch.zeros_like(pos[..., :1]),
+                              self.torch.ones_like(pos[..., :1])], dim=-1)
+        faces = self.torch.tensor(mesh.faces, dtype=self.torch.int32)
+        self._compare(pos, faces, 2048)
+
+    def test_repeated_execution_is_stable_and_reports_gpu(self):
+        self.raster.reset_stats()
+        quad = self.torch.tensor([[[-1., -1., 0., 1.], [1., -1., 0., 1.],
+                                   [-1., 1., 0., 1.], [1., 1., 0., 1.]]], device="cuda")
+        faces = self.torch.tensor([[0, 1, 2], [1, 3, 2]], dtype=self.torch.int32, device="cuda")
+        first = None
+        for _ in range(10):
+            rast, _ = self.raster.rasterize(None, quad, faces, [512, 512])
+            self.torch.cuda.synchronize()
+            self.assertFalse(bool(self.torch.isnan(rast).any()))
+            self.assertEqual(int((rast[..., 3] > 0).sum()), 512 * 512)
+            if first is None:
+                first = rast.clone()
+            else:
+                self.assertTrue(self.torch.equal(first, rast))
+        info = self.raster.status()
+        self.assertEqual(info["calls"], 10)
+        self.assertEqual(info["backend"], "torch_rdna2.hip_raster_gfx1030")
+        self.assertEqual(info["wavefront_size"], 32)
+        self.assertTrue(str(info["last_device"]).startswith("cuda"))
+
+    def test_installed_gpu_raster_feeds_nvdiffrast_interpolate(self):
+        try:
+            import nvdiffrast.torch as dr
+        except ImportError:
+            self.skipTest("nvdiffrast not installed")
+        import supra_hip_raster
+
+        old_rasterize = dr.rasterize
+        old_gpu = getattr(dr, "_supra_gpu_rasterize", False)
+        try:
+            self.assertTrue(supra_hip_raster.install_fallback(force=True))
+            self.assertIs(dr.rasterize, self.raster.rasterize)
+            quad = self.torch.tensor([[[-1., -1., 0., 1.], [1., -1., 0., 1.],
+                                       [-1., 1., 0., 1.], [1., 1., 0., 1.]]], device="cuda")
+            faces = self.torch.tensor([[0, 1, 2], [1, 3, 2]], dtype=self.torch.int32, device="cuda")
+            rast, _ = dr.rasterize(None, quad, faces, [8, 8])
+            attrs = self.torch.tensor([[0., 0.], [1., 0.], [0., 1.], [1., 1.]],
+                                      device="cuda").unsqueeze(0)
+            uv, _ = dr.interpolate(attrs, rast, faces)
+            self.assertAlmostEqual(float(uv[0, 0, 0, 0]), 0.0625, places=4)
+            self.assertAlmostEqual(float(uv[0, 7, 7, 1]), 0.0625, places=4)
+            self.assertAlmostEqual(float(uv[0, 0, 0, 1]), 0.9375, places=4)
+            self.assertEqual(supra_hip_raster.backend_report()["active"], "gpu")
+        finally:
+            dr.rasterize = old_rasterize
+            dr._supra_gpu_rasterize = old_gpu
+
+    def test_wrapper_has_no_host_copy_or_cpu_fallback(self):
+        src = (Path(self.raster.__file__).read_text(encoding="utf-8"))
+        self.assertNotIn(".cpu()", src)
+        self.assertNotIn(".numpy()", src)
+        self.assertNotIn("_rasterize_cpu", src)
+
+    def test_per_stage_gpu_timings_are_available(self):
+        quad = self.torch.tensor([[[-1., -1., 0., 1.], [1., -1., 0., 1.],
+                                   [-1., 1., 0., 1.], [1., 1., 0., 1.]]], device="cuda")
+        faces = self.torch.tensor([[0, 1, 2], [1, 3, 2]], dtype=self.torch.int32, device="cuda")
+        rast, _, stats = self.raster.rasterize_with_stats(quad, faces, [64, 64])
+        self.assertEqual(int((rast[..., 3] > 0).sum()), 64 * 64)
+        for key in ("depth_kernel_ms", "decode_kernel_ms", "total_kernel_ms"):
+            self.assertIn(key, stats)
+            self.assertGreaterEqual(stats[key], 0.0)
+
+    def test_default_install_rejects_silent_cpu_fallback(self):
+        from unittest import mock
+
+        import supra_hip_raster
+
+        fake = unittest.mock.MagicMock()
+        fake.RasterizeCudaContext.return_value = object()
+        fake.torch = fake
+        fake._supra_gpu_rasterize = False
+        fake._supra_cpu_rasterize = False
+        with mock.patch.dict(sys.modules, {"nvdiffrast": fake, "nvdiffrast.torch": fake}):
+            with mock.patch.object(self.raster, "available", return_value=False):
+                with self.assertRaisesRegex(supra_hip_raster.SupraRasterBackendError,
+                                            "no working GPU UV rasterizer"):
+                    supra_hip_raster.install_fallback(force=True, allow_cpu=False)
+                self.assertTrue(supra_hip_raster.install_fallback(
+                    force=True, allow_cpu=True))
+                self.assertTrue(getattr(fake, "_supra_cpu_rasterize"))
 
 
 if __name__ == "__main__":
