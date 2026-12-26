@@ -1,4 +1,69 @@
-# Direct3D-V3 + VecShape on ROCm gfx1030
+# Direct3D-V3 1.1 on ROCm gfx1030
+
+The standalone `pa.py d3dv3` workflow uses the official 1.1 checkpoints, with geometry stages loaded on demand. Install the pinned upstream code and model files from the Pixal3D-MV root. The full download including optional albedo is about 24.5 GB.
+
+```bash
+git clone https://github.com/DreamTechAI/Direct3D-V3 dev/d3dv3/Direct3D-V3-1.1
+git -C dev/d3dv3/Direct3D-V3-1.1 checkout --detach 9e5dbb7604f8e641735939c6b53a68f8d451c610
+git -C dev/d3dv3/Direct3D-V3-1.1 apply "$PWD/dev/patches/Direct3D-V3-1.1-rocm.patch"
+install -m 644 dev/d3dv3/rocm_shim.py dev/d3dv3/cudavoxelize_torch.py \
+  dev/d3dv3/cudavoxelize_reference.py dev/d3dv3/Direct3D-V3-1.1/direct3d/utils/
+hf download wushuang98/Direct3D-V3-1.1 --revision f0054d67677fdc33b627d7420092ea44764421fa \
+  --include config.json model_index.json 'shape_transformers_*/*' 'texture_transformers_1024/*' \
+  --local-dir "${COMFY_DIR:-/mnt/ssd/ComfyUI}/models/direct3d_v3/Direct3D-V3-1.1"
+```
+
+Use the native voxelizer already built for this checkout or build it with `python dev/torch-rdna2/scripts/build_voxelizer.py`. Use `PA_D3DV3_ENCODER_DIR` to point to the existing local DINOv3 ViT-H+ checkpoint. The CLI also discovers `models/direct3d_v3/Phase5-SSD/encoder` under `COMFY_DIR` when present.
+
+For a 1.0 replay, set `PA_D3DV3_REPO` to `$PWD/dev/d3dv3/Direct3D-V3` and `PA_D3DV3_MODEL_DIR` to the existing 1.0 checkpoint directory, such as `${COMFY_DIR:-/mnt/ssd/ComfyUI}/models/direct3d_v3/Phase5-SSD/model`.
+
+The local ComfyUI node checkout uses visualbruno revision `18f04d8` with the existing [ROCm patch](patches/ComfyUI-Direct3D-V3-rocm-gfx1030.patch). Select `Direct3D-V3-1.1` in the loader with precision `auto` for the official checkpoint.
+
+### Albedo on ROCm
+
+The texture voxelizer builds from the upstream triangle-clipping kernel with PyTorch's HIP translation. On gfx1030, the UV baker uses the existing torch-rdna2 rasterizer with PNG row orientation and overlapping-chart detection. Apply the [texture patch](patches/Direct3D-V3-1.1-texture-rocm.patch) once to the pinned standalone checkout and build the extension in the Python environment used for inference.
+
+```bash
+py=/mnt/ssd/conda-envs/ComfyUI/bin/python
+repo="$PWD/dev/d3dv3/Direct3D-V3-1.1"
+git -C "$repo" apply "$PWD/dev/patches/Direct3D-V3-1.1-texture-rocm.patch"
+ROCM_HOME=/opt/rocm PYTORCH_ROCM_ARCH=gfx1030 MAX_JOBS=2 "$py" -m pip install \
+  --no-build-isolation --no-deps "$repo/third_party/texture_voxelization"
+```
+
+Use the installed torch-rdna2 rasterizer or build it with `"$py" dev/torch-rdna2/scripts/build_raster.py`. For an existing UV-capable mesh and the original reference cutout, run the official albedo-only entry point with the installed model and cached DINOv3 encoder. Omitting `--texture-steps` uses the 15-step checkpoint default.
+
+```bash
+export PYTHONPATH="$repo:$PWD/dev/torch-rdna2/python:/mnt/ssd/ComfyUI/.runtime-deps"
+HF_HUB_OFFLINE=1 "$py" "$repo/infer.py" \
+  --model /mnt/ssd/ComfyUI/models/direct3d_v3/Direct3D-V3-1.1 \
+  --image /path/to/reference-cutout.png --texture-mesh /path/to/mesh.glb \
+  --texture-size 2048 --seed 1234 --output /path/to/albedo.glb
+```
+
+For the ComfyUI checkout, apply only the `direct3d/texture/bake.py` portion of the texture patch and use the same compiled extension in ComfyUI's Python environment. The Texture Mesh node exports base color with the material's default metalness and roughness factors.
+
+The RX 6800 helmet smoke test used one albedo step on the 1024³ grid, an embedded 2048² atlas, and CPU offload of idle transformer blocks and skip activations to fit the 94,829-patch workload. The baked GLB preserved every input triangle's coordinates. The smoke test verifies execution and export. The 15-step appearance has yet to be measured.
+
+### Opt-in gfx1030 performance
+
+The HIP voxelizer sizes its work queue from the actual geometry. On the 10.43 million-triangle helmet checkpoint it reduced peak extra allocation from 4.79 GiB to 0.71 GiB and returned the same 178,760 patches byte for byte. Rebuild the voxelizer after updating the source.
+
+Build the local Fable package to enable packed variable-length FlashAttention on aligned tensor views. The two helmet window layouts each saved about 786 MiB of peak allocation per attention call with bit-identical output. The optional bounded linear path uses the existing widened BF16 projections in batches of at most 16,384 rows. On the 23,904-patch 1.1 control, one 1536 denoising step took 25.06 s versus 40.53 s with the reference projections. The one-step SDF RMSE was 0.00191. The full optimized helmet cascade and its desktop VRAM headroom remain unverified.
+
+```bash
+py=/mnt/ssd/conda-envs/ComfyUI/bin/python
+"$py" dev/torch-rdna2/scripts/build_voxelizer.py
+(
+  cd dev/flash-attention-rdna2/package
+  ROCM_HOME=/opt/rocm PYTORCH_ROCM_ARCH=gfx1030 MAX_JOBS=2 "$py" setup_linux.py build_ext --inplace --force
+)
+PA_D3DV3_FABLE_DIR="$PWD/dev/flash-attention-rdna2/package" \
+PA_D3DV3_LINEAR=bounded PA_D3DV3_CONTEXT_CACHE_MIB=512 \
+  "$py" pa.py d3dv3 lantern /path/to/coarse.glb 1234 --resolution 1536
+```
+
+## Version 1.0 benchmarks and VecShape notes
 
 DreamTechAI's Direct3D-V3 (latent-free sparse DiT over raw SDF voxels, 512/1024/1536
 cascade) and VecShape (its Stage-1 image -> coarse mesh generator), installed as

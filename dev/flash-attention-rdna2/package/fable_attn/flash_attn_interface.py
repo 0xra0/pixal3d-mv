@@ -493,7 +493,20 @@ def flash_attn_varlen_func(q, k, v, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, ma
         seed = random.getrandbits(63) if dropout_p > 0 else 0
         su_q = seqused_q.to(torch.int32).contiguous() if seqused_q is not None else None
         su_k = seqused_k.to(torch.int32).contiguous() if seqused_k is not None else None
-        out = _C.fwd_varlen(q.contiguous(), k.contiguous(), v.contiguous(),
+        supports_strides = getattr(_C, "supports_varlen_strides", False)
+
+        def aligned_varlen(tensor):
+            if not supports_strides:
+                return tensor.contiguous()
+            if (tensor.stride(-1) == 1 and tensor.stride(0) % 8 == 0
+                    and tensor.stride(1) % 8 == 0
+                    and tensor.data_ptr() % (8 * tensor.element_size()) == 0):
+                return tensor
+            # A contiguous tensor can still have an unaligned storage offset.
+            return tensor.clone(memory_format=torch.contiguous_format)
+
+        q_native, k_native, v_native = (aligned_varlen(tensor) for tensor in (q, k, v))
+        out = _C.fwd_varlen(q_native, k_native, v_native,
                             cu_seqlens_q.to(torch.int32).contiguous(),
                             cu_seqlens_k.to(torch.int32).contiguous(),
                             int(max_seqlen_q), int(max_seqlen_k),

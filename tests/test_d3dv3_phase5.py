@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "dev/d3dv3"), str(ROOT / "dev/torch-rdna2/python")]
 
 from d3dv3_context_cache import context_projection_cache, zero_context_attention  # noqa: E402
+from rocm_shim import fill_hole_cuda1  # noqa: E402
 from stage_model_files import stage_files  # noqa: E402
 from torch_rdna2.adaptive_linear import AdaptiveLinear, adapt_linears, contiguous_key, fingerprint  # noqa: E402
 from torch_rdna2.bf16_linear import widened_bf16_linear  # noqa: E402
@@ -19,13 +20,14 @@ from torch_rdna2.bf16_linear import widened_bf16_linear  # noqa: E402
 def test_cli_passes_seed_to_cascade(tmp_path, monkeypatch):
     import pa
 
-    repo = tmp_path / "dev/d3dv3"
+    repo = tmp_path / "dev/d3dv3/Direct3D-V3-1.1"
     repo.mkdir(parents=True)
-    (repo / "run_d3dv3_cascade.py").touch()
+    (repo.parent / "run_d3dv3_cascade.py").touch()
     library = tmp_path / "dev/torch-rdna2/python/torch_rdna2/_lib/librdna2_voxelize.so"
     library.parent.mkdir(parents=True)
     library.touch()
-    (tmp_path / "models").mkdir()
+    model = tmp_path / "models/direct3d_v3/Direct3D-V3-1.1"
+    model.mkdir(parents=True)
     reference = tmp_path / "input/test_views/front.png"
     reference.parent.mkdir(parents=True)
     Image.new("RGBA", (2, 2)).save(reference)
@@ -33,10 +35,17 @@ def test_cli_passes_seed_to_cascade(tmp_path, monkeypatch):
     coarse.touch()
     monkeypatch.setattr(pa, "HERE", str(tmp_path))
     monkeypatch.setattr(pa, "COMFY", str(tmp_path))
-    monkeypatch.setenv("PA_D3DV3_REPO", str(repo))
-    monkeypatch.setenv("PA_D3DV3_MODEL_DIR", str(tmp_path / "models"))
+    monkeypatch.delenv("PA_D3DV3_REPO", raising=False)
+    monkeypatch.delenv("PA_D3DV3_MODEL_DIR", raising=False)
+    fable = tmp_path / "local_flash"
+    (fable / "fable_attn").mkdir(parents=True)
+    (fable / "fable_attn/__init__.py").touch()
+    monkeypatch.setenv("PA_D3DV3_FABLE_DIR", str(fable))
 
     def run(command, *, cwd, env):
+        assert Path(cwd) == repo
+        assert Path(env["PA_D3DV3_MODEL_DIR"]) == model
+        assert Path(env["PYTHONPATH"].split(":")[0]) == fable
         assert command[5:] == ["512", "--seed", "12345"]
         output = Path(command[4])
         output.parent.mkdir(parents=True)
@@ -45,6 +54,20 @@ def test_cli_passes_seed_to_cascade(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pa.subprocess, "run", run)
     assert Path(pa.d3dv3("test", str(coarse), resolution=512, seed=12345)).is_file()
+
+
+def test_hole_shim_applies_edge_limit_to_complete_loops():
+    square = torch.tensor([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]])
+    vertices = torch.cat((square, square * 0.25 + 3))
+    boundary = torch.tensor([[0, 1], [1, 2], [2, 3], [3, 0]])
+    boundary = torch.cat((boundary, boundary + 4))
+    faces = torch.empty((0, 3), dtype=torch.int32)
+    assert fill_hole_cuda1(vertices, faces, boundary, boundary).shape == (4, 3)
+    capped = fill_hole_cuda1(vertices, faces, boundary, boundary, max_edge_length=1.1)
+    assert capped.shape == (2, 3)
+    assert set(capped.flatten().tolist()) == {4, 5, 6, 7}
+    directed_edges = {edge for a, b, c in capped.tolist() for edge in ((a, b), (b, c), (c, a))}
+    assert {(4, 5), (5, 6), (6, 7), (7, 4)} <= directed_edges
 
 
 def test_context_cache_is_bounded_and_restores_forward_on_error():

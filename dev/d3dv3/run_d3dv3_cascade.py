@@ -1,11 +1,13 @@
 """Direct3D-V3 cascade runner for ROCm gfx1030.
 
-Stage dtypes: 512 keeps fp16 (deterministic here, ~2x faster); 1024 and 1536
-use bf16. fp16 makes x0 run away to the +1 clamp at those stages; fp32 is safe
+Version 1.1 takes BF16 from the checkpoint index at all stages. With older
+checkpoints, 512 keeps fp16 while 1024 and 1536 use bf16. fp16 makes x0 run
+away to the +1 clamp at those stages; fp32 is safe
 but its fa_forward_fp32_k kernel is ~27x slower than the bf16 path on gfx1030.
 The DINOv3 encoder also gets an fp32 retry when autocast NaNs it (1024/1536
-image sizes); see pipeline.py patch.
+image sizes).
 """
+import json
 import os
 import resource
 import sys
@@ -57,17 +59,19 @@ from direct3d.utils.voxelization import mesh_patches  # noqa: E402
 from direct3d.utils.sparse_mc import sparse_mc_infer  # noqa: E402
 from direct3d.schedulers import sample_x0  # noqa: E402
 
-MODEL = "/mnt/ssd/ComfyUI/models/direct3d_v3/Direct3D-V3"
+MODEL = str(Path(os.environ.get("COMFY_DIR", "/mnt/ssd/ComfyUI")) / "models/direct3d_v3/Direct3D-V3-1.1")
 STAGE_DTYPE = {512: torch.float16, 1024: torch.bfloat16, 1536: torch.bfloat16}
 
 
-def stage_dtype(stage):
+def stage_dtype(stage, model_dtype=None):
     # fp16 at 1024 makes x0 run away to the clamp; fp32 works but its
     # fa_forward_fp32_k<96,16,16> kernel costs ~2.8 s per cross-attention call
     # on gfx1030. bf16 is numerically usable (paired validation: identical
     # silhouette IoU, 0.44% p95 surface deviation) and ~4x faster.
     if stage == 1024 and os.environ.get("PA_D3DV3_1024_DTYPE") == "fp32":
         return torch.float32  # explicit A/B research override
+    if model_dtype == torch.bfloat16:
+        return torch.bfloat16
     return STAGE_DTYPE[stage]
 
 
@@ -78,17 +82,18 @@ class StagedPipeline(Direct3DV3Pipeline):
         config = self._read_config(f"{folder}/config.json")
         if config["resolution"] != resolution:
             raise ValueError(f"Expected the {resolution} stage config in {folder}.")
-        self._stage_files[resolution] = (checkpoint or f"{folder}/model.safetensors", checkpoint is not None)
+        # Geometry and albedo can share a resolution, but use different files.
+        self._stage_files[id(config)] = (checkpoint or f"{folder}/model.safetensors", checkpoint is not None)
         return config, None
 
     def __init__(self, *args, **kwargs):
         self._stage_files = {}
         super().__init__(*args, **kwargs)
 
-    def load_stage(self, stage, config, dtype):
+    def load_stage(self, config, dtype):
         from direct3d.models.checkpoint import load_denoiser
 
-        file, wrapped = self._stage_files[stage]
+        file, wrapped = self._stage_files[id(config)]
         path = file if wrapped else self._model_file(file)
         return load_denoiser(path, config["denoiser"], dtype, allow_wrapped=wrapped)
 
@@ -151,6 +156,13 @@ def local_model_dir(variable):
     return str(path)
 
 
+def checkpoint_dtype(model):
+    config = Path(model, "config.json")
+    config = json.loads(config.read_text()) if config.is_file() else {}
+    index = json.loads(Path(model, config.get("model_index", "model_index.json")).read_text())
+    return {"float16": torch.float16, "bfloat16": torch.bfloat16}[index.get("inference_dtype", "float16")]
+
+
 def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
         target_faces=None, verbose=True, *, cached_stage=None, sdf_path=None):
     if cached_stage is not None and (cached_stage not in RESOLUTIONS or cached_stage >= resolution):
@@ -169,6 +181,7 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
     ):
         raise RuntimeError("Direct3D-V3 RDNA2 encoder SDPA requires gfx1030")
     model = local_model_dir("PA_D3DV3_MODEL_DIR") or MODEL
+    model_dtype = checkpoint_dtype(model)
     encoder = local_model_dir("PA_D3DV3_ENCODER_DIR")
     load_mode = os.environ.get("PA_D3DV3_MODEL_LOAD", "eager")
     context_cache_bytes = int(os.environ.get("PA_D3DV3_CONTEXT_CACHE_MIB", "0")) << 20
@@ -179,16 +192,17 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
         raise ValueError("Decoder modulation cache budget must be nonnegative")
     if load_mode == "staged":
         pipe, _ = RECORDER.timed("model_load", StagedPipeline, model, image_encoder=encoder,
-                                 torch_dtype=torch.float16, revision=None, local_files_only=True, stages=stages)
+                                 torch_dtype=model_dtype, revision=None, local_files_only=True, stages=stages)
     elif load_mode != "eager":
         raise ValueError(f"Unknown Direct3D-V3 model loading policy {load_mode!r}")
     elif cached_stage is None:
         pipe, _ = RECORDER.timed("model_load", Direct3DV3Pipeline.from_pretrained,
-                                 model, image_encoder=encoder, local_files_only=encoder is not None)
+                                 model, image_encoder=encoder, torch_dtype=model_dtype,
+                                 local_files_only=encoder is not None)
     else:
         pipe, _ = RECORDER.timed(
             "model_load", Direct3DV3Pipeline, model, image_encoder=encoder,
-            torch_dtype=torch.float16, revision=None, local_files_only=True, stages=stages)
+            torch_dtype=model_dtype, revision=None, local_files_only=True, stages=stages)
     mesh, _ = RECORDER.timed("coarse_mesh_load", load_coarse, coarse_path)
     vertices = torch.tensor(mesh.vertices, dtype=torch.float32, device=device)
     faces = torch.tensor(mesh.faces, dtype=torch.int32, device=device)
@@ -201,11 +215,11 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
         RECORDER.memory(f"stage_{stage}_start")
         if PROFILE:
             torch.cuda.reset_peak_memory_stats()
-        dtype = stage_dtype(stage)
+        dtype = stage_dtype(stage, model_dtype)
         pipe.dtype = dtype
         config, denoiser = pipe._denoisers[stage]
         if denoiser is None:
-            denoiser, secs = RECORDER.timed(f"stage_{stage}_denoiser_load", pipe.load_stage, stage, config, dtype)
+            denoiser, secs = RECORDER.timed(f"stage_{stage}_denoiser_load", pipe.load_stage, config, dtype)
             stage_rec["denoiser_load_seconds"] = secs
         elif next(denoiser.parameters()).dtype != dtype:
             if verbose:
@@ -232,7 +246,7 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
         stage_rec["encoder_to_gpu_seconds"] = secs
         if dtype == torch.float32:
             enc.float()
-        # FP16 autocast preserves the encoder contract. Chunk queries for the
+        # Keep the encoder autocast in the checkpoint's dtype. Chunk queries for the
         # default PyTorch math backend to bound its attention matrix.
         import torch.nn.functional as _F
         orig_sdpa = _F.scaled_dot_product_attention
@@ -266,7 +280,7 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
 
         _F.scaled_dot_product_attention = rdna2_sdpa if use_rdna2_encoder else chunked_sdpa
         try:
-            with torch.autocast("cuda", torch.float16, cache_enabled=False):
+            with torch.autocast("cuda", model_dtype, cache_enabled=False):
                 context, secs = RECORDER.timed_gpu(
                     f"stage_{stage}_image_encoding", enc,
                     pixels.to(device), config["image_size"])
@@ -286,7 +300,7 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
         elif torch.isnan(context.float()).any():
             _F.scaled_dot_product_attention = chunked_sdpa
             try:
-                with torch.autocast("cuda", torch.float16, cache_enabled=False):
+                with torch.autocast("cuda", model_dtype, cache_enabled=False):
                     enc.float()
                     context = enc(pixels.float(), config["image_size"])
             finally:
@@ -386,11 +400,12 @@ def run(image_path, coarse_path, out_path, resolution=1536, seed=2026,
                   f"calls={sum(linear_calls.values())}", flush=True)
             stage_rec["adaptive_linear_calls"] = dict(linear_calls)
         elif linear_calls:
-            print(f"[d3dv3] linear backend=torch_rdna2.widened_bf16_linear calls={sum(linear_calls.values())}",
+            print(f"[d3dv3] linear backend=torch_rdna2.widened_bf16_linear mode={linear_mode} "
+                  f"calls={sum(linear_calls.values())}",
                   flush=True)
         if PROFILE:
             stage_rec.update(linear_backend=linear_mode,
-                             widened_linear_calls=linear_calls if linear_mode == "widened" else {})
+                             widened_linear_calls=linear_calls if linear_mode in {"widened", "bounded"} else {})
         (vertices, faces), secs = RECORDER.timed_gpu(
             f"stage_{stage}_mesh_extraction", sparse_mc_infer, sdf.float(),
             coords[:, 1:], stage, patch_size, mc_threshold=config["mc_threshold"])

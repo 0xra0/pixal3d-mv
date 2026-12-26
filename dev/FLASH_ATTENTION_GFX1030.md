@@ -123,14 +123,25 @@ override declines every call, and its `_fused_sdp_choice` implementation steers 
 `sdpa_allow_bf16_fp32=True` bf16 could be routed through FP16-compute, which torch-rdna2 itself
 does not recommend as a default (accuracy tradeoff).
 
+**Ideogram 4.6 Dev GGUF Q8_0 (`pa.py ideo` / `dev/ideogram_multiview.py`, 1024², turbo 12 steps):**
+
+| attention path | step time |
+|---|---|
+| default `sub quadratic` | **9.8 s/step** (277 s prompt) |
+| `--use-flash-attention` (`PA_FLASH_ATTN=1`) | **42.0 s/step** — **4.3× slower** |
+
+No `Flash Attention failed` warnings appeared, so ComfyUI did call `fable_attn`; its BF16
+packed-sequence kernel is simply much slower than the sub-quadratic path at this shape.
+Keep flash off for Ideogram 4.6 as well.
+
 **Fastest measured pipeline config = stock ComfyUI defaults** (sub-quadratic attention, no flags):
-front 348 s, mesh 12:43.
+front 348 s, mesh 12:43, Ideogram 4.6 9.8 s/step.
 
 ## Integration decisions (as wired now)
 
 - `launch_comfy_qwen.sh`: **no attention flag by default** (sub-quadratic attention is the
-  fastest measured path for both pipeline stages). `PA_FLASH_ATTN=1` opts into
-  `--use-flash-attention` for maskless models.
+  fastest measured path for both pipeline stages and Ideogram 4.6). `PA_FLASH_ATTN=1` opts into
+  `--use-flash-attention` for maskless models that benefit from it.
 - `/mnt/ssd/ComfyUI/custom_nodes/torch_rdna2_gfx1030_bridge.py`: **off by default**
   (`PA_RDNA2_BRIDGE=1` enables). It accelerates fp16 SDPA callers only; the bf16 Trellis2 models
   lose with it (see mesh A/B above). Delete the file to remove the option entirely.

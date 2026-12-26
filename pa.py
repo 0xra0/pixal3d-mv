@@ -1136,9 +1136,8 @@ def hi3d_local(name, glb=None, resolution=1024, steps=25, seed=0, chain=False):
 def d3dv3(name, glb=None, resolution=1536, seed=2026):
     """Direct3D-V3 refinement: coarse GLB + RGBA front view -> output/3D/<name>_d3dv3.glb.
 
-    Runs the official DreamTechAI Direct3D-V3 cascade (512 fp16 -> 1024 bf16 -> 1536 bf16)
-    directly in the ComfyUI env - no server needed. gfx1030 notes: stage dtypes avoid the
-    fp16 x0 runaway at 1024/1536; the DINOv3 encoder pass is fp16 with a chunked-SDPA
+    Runs the official DreamTechAI Direct3D-V3 1.1 cascade (512 -> 1024 -> 1536)
+    directly in the ComfyUI env - no server needed. The DINOv3 encoder pass uses a chunked-SDPA
     wrapper (this torch build only ships the math SDPA backend). The input view must be
     RGBA - BiRefNet background removal NaNs under fp16 autocast on this GPU.
     See dev/D3DV3_ROCM.md."""
@@ -1151,19 +1150,19 @@ def d3dv3(name, glb=None, resolution=1536, seed=2026):
     from PIL import Image
     if Image.open(ref).mode != "RGBA":
         sys.exit(f"{ref} is not RGBA - Direct3D-V3 needs an alpha view (BiRefNet is broken on gfx1030)")
-    repo = os.environ.get("PA_D3DV3_REPO", "/mnt/sata/projects/pixal3d-mv/dev/d3dv3/Direct3D-V3")
+    repo = os.environ.get("PA_D3DV3_REPO", os.path.join(HERE, "dev", "d3dv3", "Direct3D-V3-1.1"))
     runner = os.path.join(HERE, "dev", "d3dv3", "run_d3dv3_cascade.py")
     for p in (repo, runner):
         if not os.path.exists(p):
-            sys.exit(f"missing {p} - clone Direct3D-V3 and keep dev/d3dv3/run_d3dv3_cascade.py")
+            sys.exit(f"missing {p} - see the Direct3D-V3 1.1 setup in dev/D3DV3_ROCM.md")
     vox_lib = os.path.join(HERE, "dev", "torch-rdna2", "python", "torch_rdna2",
                            "_lib", "librdna2_voxelize.so")
     if not os.path.isfile(vox_lib):
         sys.exit(f"missing {vox_lib} - run: python dev/torch-rdna2/scripts/build_voxelizer.py")
     model_dir = os.path.abspath(os.path.expanduser(os.environ.get(
-        "PA_D3DV3_MODEL_DIR", os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3"))))
+        "PA_D3DV3_MODEL_DIR", os.path.join(COMFY, "models", "direct3d_v3", "Direct3D-V3-1.1"))))
     if not os.path.isdir(model_dir):
-        sys.exit(f"no Direct3D-V3 weights at {model_dir} (wushuang98/Direct3D-V3, ~15 GB)")
+        sys.exit(f"no Direct3D-V3 weights at {model_dir} - see dev/D3DV3_ROCM.md")
     out = os.path.join(COMFY, "output", "3D", f"{name}_d3dv3.glb")
     if os.path.exists(out):
         shutil.copy2(out, out + ".prev")  # a rerun must not destroy the last result
@@ -1172,6 +1171,14 @@ def d3dv3(name, glb=None, resolution=1536, seed=2026):
                PA_D3DV3_MODEL_LOAD=os.environ.get("PA_D3DV3_MODEL_LOAD", "staged"),
                PA_D3DV3_CONTEXT_CACHE_MIB=os.environ.get("PA_D3DV3_CONTEXT_CACHE_MIB", "2048"),
                PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    if fable_dir := env.get("PA_D3DV3_FABLE_DIR"):
+        fable_dir = os.path.abspath(os.path.expanduser(fable_dir))
+        if not os.path.isfile(os.path.join(fable_dir, "fable_attn", "__init__.py")):
+            sys.exit(f"no fable_attn package under {fable_dir}")
+        env["PYTHONPATH"] = f"{fable_dir}:{env['PYTHONPATH']}"
+    local_encoder = os.path.join(COMFY, "models", "direct3d_v3", "Phase5-SSD", "encoder")
+    if not env.get("PA_D3DV3_ENCODER_DIR") and os.path.isfile(os.path.join(local_encoder, "model.safetensors")):
+        env["PA_D3DV3_ENCODER_DIR"] = local_encoder
     for key in ("PA_D3DV3_ENCODER_DIR", "PA_D3DV3_LINEAR_TABLE"):
         if env.get(key):
             env[key] = os.path.abspath(os.path.expanduser(env[key]))

@@ -79,6 +79,20 @@ class HipVoxelizerTests(unittest.TestCase):
         self.assertTrue(torch.equal(reference_patches(ref, dim, 8),
                                     hip.voxelize_patches(v, f, dim, 8, len(f))))
 
+    def test_compact_patch_queue_retries_tiled_triangles_without_losing_hits(self):
+        dim, patch = 128, 8
+        vertices = torch.tensor([[-0.48, -0.48, -0.02], [0.48, -0.48, 0.02],
+                                 [-0.48, 0.48, 0.02]], device=self.gpu)
+        faces = torch.tensor([[0, 1, 2]], dtype=torch.int32, device=self.gpu).repeat(192, 1)
+        with self.assertRaises(hip.HipVoxelizeError):
+            hip.voxelize_patches(vertices, faces, dim, patch, work_factor=1)
+
+        dense = torch.zeros(dim ** 3, dtype=torch.bool, device=self.gpu)
+        hip.voxelize_dense(vertices, faces, dense, dim=dim, work_factor=64)
+        patches = hip.voxelize_patches(vertices, faces, dim, patch, work_factor=64)
+        self.assertGreater(hip.status()["last_work_items"], len(faces) + 1024)
+        self.assertTrue(torch.equal(patches, reference_patches(dense, dim, patch)))
+
     def test_repeated_runs_are_stable_and_report_wave32_gpu(self):
         v, f = self._mesh(limit=4000)
         hip.reset_stats()

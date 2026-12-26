@@ -17,6 +17,21 @@ extern "C" {
 // ---------------------------------------------------------------------------
 // 1. SDPA v2 (Clean-Room MIT D=64/128 Flash Fwd: zero-copy BSHD/BHSD, GQA, causal, optional LSE)
 // ---------------------------------------------------------------------------
+int rdna2_sdpa_ideogram_d256_launch(
+    const void* Q, const void* K, const void* V,
+    void* O, void* VP,
+    int B, int H, int N, float sm_scale_log2e, void* stream
+);
+
+int rdna2_sdpa_ideogram_d256_strided_f32_launch(
+    const void* Q, const void* K, const void* V,
+    void* O, void* K16, void* VP,
+    int B, int H, int N, float sm_scale_log2e,
+    int64_t q_bs, int64_t q_hs, int64_t q_ts,
+    int64_t k_bs, int64_t k_hs, int64_t k_ts,
+    int64_t v_bs, int64_t v_hs, int64_t v_ts, void* stream
+);
+
 int rdna2_sdpa_v2_fwd_launch(
     const void* Q, size_t q_sb, size_t q_sh, size_t q_ss,
     const void* K, size_t k_sb, size_t k_sh, size_t k_ss,

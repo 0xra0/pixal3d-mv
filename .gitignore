@@ -40,6 +40,7 @@ dev/natten-rocm/natten_rocm.egg-info/
 dev/d3dv3/ComfyUI-Direct3D-V3/
 dev/d3dv3/ComfyUI-VecShape/
 dev/d3dv3/Direct3D-V3/
+dev/d3dv3/Direct3D-V3-1.1/
 dev/d3dv3/Direct3D-V3_Comfyui_Nodes/
 dev/d3dv3/VecShape/
 dev/d3dv3/VecShape-Comfyui-nodes/

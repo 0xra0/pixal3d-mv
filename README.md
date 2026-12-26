@@ -244,9 +244,9 @@ Flags: `[mesh.glb] [seed] --resolution 512|1024|1536 --steps N --cpu-offload --o
 - Hi3D returns every mesh centred on its vertex mean with a radius of one. The runner puts it back into the coarse mesh's frame (centre and size), so the GLB keeps the raw mesh's scale.
 - Not verified until the first CUDA run: **axis convention**. The raw Pixal3D GLB is Z-up (it imports lying on its back) and Hi3D voxelizes the coarse mesh as-is, with no documented up/front axis. If the result comes out rotated against the front view, feed a stood-up mesh (`fix` output) as `[mesh.glb]`.
 
-### Direct3D-V3 refinement (local, ROCm — working)
+### Direct3D-V3 1.1 refinement (local, ROCm)
 
-[Direct3D-V3](https://github.com/DreamTechAI/Direct3D-V3) refines a coarse mesh against a reference view with a sparse DiT over raw SDF voxels (512 → 1024 → 1536 cascade, up to 2.8M faces). Runs on the RX 6800 via `dev/d3dv3/run_d3dv3_cascade.py` (per-stage dtypes: 512 fp16, 1024/1536 bf16 — gfx1030 details in `dev/D3DV3_ROCM.md`):
+Direct3D-V3 1.1 refines a coarse mesh against a reference view using a 512 → 1024 → 1536 cascade over raw SDF voxels. The official checkpoints use 22 transformer blocks and BF16 inference. `pa.py d3dv3` loads the geometry stages one at a time on the RX 6800. [Official checkpoints](https://huggingface.co/wushuang98/Direct3D-V3-1.1) · [Pinned setup and rollback commands](dev/D3DV3_ROCM.md)
 
 ```bash
 $P pa.py d3dv3 lantern        # newest raw GLB + input/lantern_views/front.png -> output/3D/lantern_d3dv3.glb
@@ -255,7 +255,7 @@ $P pa.py prep lantern /mnt/ssd/ComfyUI/output/3D/lantern_d3dv3.glb
 
 The Phase 5 runner loads each denoiser once in its production dtype and reuses fixed conditioning projections in a bounded GPU cache. The measured adaptive BF16 backend is opt-in. [Phase 5 results and launch commands](dev/D3DV3_PHASE5.md)
 
-The front view must be RGBA (BiRefNet background removal is broken on gfx1030; the pipeline's views are alpha renders, so this is the normal case). One-time setup: clone the repo into `dev/d3dv3/Direct3D-V3`, weights `wushuang98/Direct3D-V3` (~15 GB) into `models/direct3d_v3/Direct3D-V3`, and build the native voxelizer with `python dev/torch-rdna2/scripts/build_voxelizer.py`. `run_d3dv3_cascade.py` installs the gfx1030 Wave32 SAT voxelizer before importing the pipeline and prints per-stage backend diagnostics. It is bit-exact against the former pure-PyTorch path at 512/1024/1536 (0 missing, 0 extra voxels), runs ≈180-270× faster, and uses a 1-bit-per-voxel GPU bitset: 493 MB peak VRAM at 1536³ versus a 3.6 GB dense bool grid (`.benchmarks/phase2_voxelizer_validation.json`). There is no silent CPU fallback. Full 512→1024→1536 refinement on the lantern coarse mesh completed in 22 + 750 + 509 s (3.95 M output faces) — `.benchmarks/phase2_d3dv3_e2e.json`. Deep profiling showed the 1024 stage's fp32 `fa_forward_fp32_k<96,16,16>` cross-attention cost 42.5 s of one 46.8 s step; bf16 runs the same kernel in 1.5 s. A paired 512→1024 A/B with identical mesh/image/seed cut 824 s to 194 s with identical front silhouette IoU (0.841), 0.44% p95 surface deviation and no NaN/Inf, so 1024 now defaults to bf16 (`PA_D3DV3_1024_DTYPE=fp32` restores the old path). A production 512→1024→1536 rerun took 20 + 194 + 688 s (902 s vs 1281 s before; 3.74 M faces, front IoU 0.837 vs 0.838). Using the reference alpha mask (the old brightness threshold hid the dark brass object), front-view IoU is 0.838 — `.benchmarks/phase3_d3dv3_deep_profile.json`, `.benchmarks/phase3_d3dv3_quality.json`.
+Provide an RGBA front view with background alpha for the ROCm geometry runner. The 1.1 albedo model can bake an embedded base-color texture on gfx1030 using the ported texture voxelizer and HIP UV rasterizer. [ROCm build and albedo commands](dev/D3DV3_ROCM.md#albedo-on-rocm)
 
 VecShape (Direct3D-V3's own Stage-1 coarse generator) is installed but **broken upstream** — it ignores conditioning even on CPU fp32; see `dev/D3DV3_ROCM.md` for the root-cause writeup. Keep Trellis2 for coarse meshes.
 
@@ -772,13 +772,19 @@ Blender transfers rotations relative to the bind pose, scales travel by leg leng
 
 ### Sprint3D single-image mesh
 
-[Sprint3D](https://github.com/AlayaLab/sprint3d) replaces the four rectified flows of [Pixal3D](https://github.com/TencentARC/Pixal3D) with distilled LoRA students. This rig runs the students against the existing BF16 GGUF Pixal3D bases and ROCm decoders in a standalone process, leaving the `mesh` and `all` workflows untouched. One transparent cut-out is enough; the output is a vertex-colored GLB.
+The Sprint3D authors report a median of **4.05 seconds** to turn one image into a textured GLB with about **1 million faces and a 4096 × 4096 atlas** on a single NVIDIA H200. That is **33× faster** than the released Pixal3D pipeline at the same export settings. [Upstream benchmark](https://github.com/AlayaLab/sprint3d#full-pipeline-on-pixal3d)
+
+In that benchmark, mesh post-processing accounts for **85%** of released Pixal3D's runtime and its four rectified flows account for **14%**. Sprint3D rebuilds mesh post-processing on the GPU and overlaps it with inference to take it off the critical path. It also reduces overhead per flow evaluation and uses distilled LoRA students that need **8 network evaluations per image instead of 76**. Applied on its own to released TRELLIS.2-4B, the rebuilt mesh path yields a **6.7× end-to-end speedup** in the upstream benchmark without additional training. [Sprint3D report](https://arxiv.org/abs/2611.16701)
+
+Pixal3D-MV already supports Sprint3D through the standalone `pa.py sprint3d` command. The local ROCm integration runs the students on the existing BF16 GGUF Pixal3D base models, uses CPU surface reconstruction, and exports a vertex-colored GLB. The H200 figures refer to the upstream GPU atlas exporter.
 
 ```bash
 ./setup_sprint3d.sh                     # once, about 4.9 GB of adapters
 $P pa.py sprint3d lamp ~/refs/lamp_cutout.png
 $P pa.py sprint3d lamp ~/refs/lamp_cutout.png --geometry-only --seed 7
 ```
+
+A cold run on the RX 6800 turned the helmet cutout into a **1,000,000-triangle vertex-colored GLB** in **8 min 1 s** at effective resolution 1024.
 
 - The input must be an opaque subject on a transparent background. Use `pa.py cutout` first; the command refuses fully opaque or empty alpha channels.
 - `--resolution` is the fine mesh target: `1024` (default) or `1536`. Higher resolutions need more VRAM and CPU time. `--seed` affects fine shape and texture (default 0). `--geometry-only` skips the texture student.

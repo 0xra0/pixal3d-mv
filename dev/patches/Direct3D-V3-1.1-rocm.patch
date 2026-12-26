@@ -1,0 +1,70 @@
+diff --git a/direct3d/utils/fill_holes.py b/direct3d/utils/fill_holes.py
+index ba3d986..a0e5e06 100644
+--- a/direct3d/utils/fill_holes.py
++++ b/direct3d/utils/fill_holes.py
+@@ -1,6 +1,17 @@
+-import fillhole_cpp
+ import torch
+ 
++try:
++    import fillhole_cpp
++except ImportError:  # ROCm / no CUDA extension: pure-torch ear clipping
++    from .rocm_shim import fill_hole_cuda1 as _torch_fill
++
++    class _FillholeShim:
++        @staticmethod
++        def fill_hole_cuda1(*args, **kwargs):
++            return _torch_fill(*args, **kwargs)
++
++    fillhole_cpp = _FillholeShim
++
+ 
+ def _group_edges(faces, num_vertices):
+     # Keep directed edges for the boundary winding, group their undirected keys.
+diff --git a/direct3d/utils/voxelization.py b/direct3d/utils/voxelization.py
+index 089c9cb..c8a5070 100644
+--- a/direct3d/utils/voxelization.py
++++ b/direct3d/utils/voxelization.py
+@@ -1,8 +1,19 @@
+ from itertools import product
+ 
+-import cudavoxelize
+ import torch
+ 
++try:
++    import cudavoxelize
++except ImportError:  # ROCm / no CUDA extension: pure-torch voxelizer
++    from .rocm_shim import voxelize as _torch_voxelize
++
++    class _CudavoxelizeShim:
++        @staticmethod
++        def voxelize(*args, **kwargs):
++            return _torch_voxelize(*args, **kwargs)
++
++    cudavoxelize = _CudavoxelizeShim
++
+ 
+ def voxelize(vertices, faces, dim, patch_size):
+     vertices = vertices.to(torch.float32).contiguous() * 0.5
+@@ -25,7 +36,11 @@ def voxelize(vertices, faces, dim, patch_size):
+     return torch.cat((torch.zeros_like(coords[:, :1]), coords), dim=1)
+ 
+ 
+-def mesh_patches(vertices, faces, resolution, patch_size, max_tokens):
++def mesh_patches(vertices, faces, resolution, patch_size, max_tokens, *, return_scale=False):
++    """Occupied patch coordinates of the normalized mesh (scaled down further until max_tokens fit).
++
++    return_scale=True also returns that extra scale factor (1.0 when no shrinking was needed).
++    """
+     low, high = vertices.amin(dim=0), vertices.amax(dim=0)
+     extent = (high - low).max()
+     if extent <= 0:
+@@ -37,7 +52,7 @@ def mesh_patches(vertices, faces, resolution, patch_size, max_tokens):
+         if not len(coords):
+             raise ValueError(f"No occupied patches at resolution {resolution}.")
+         if len(coords) <= max_tokens:
+-            return coords
++            return (coords, scale) if return_scale else coords
+         # Once the centered mesh fits inside the central voxel, further scaling cannot free patches.
+         if scale < 1 / (resolution - 1):
+             raise ValueError(f"At resolution {resolution} the mesh needs at least {len(coords)} tokens.")

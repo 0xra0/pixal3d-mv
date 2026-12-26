@@ -195,6 +195,25 @@ def test_varlen_seqused():
     assert relerr(out, exp) < 2e-2
 
 
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
+def test_varlen_packed_and_different_value_stride_match_dense(dtype):
+    torch.manual_seed(13)
+    cu = torch.tensor([0, 33, 83], device=DEV, dtype=torch.int32)
+    packed = torch.randn((83, 3, 4, 96), device=DEV, dtype=dtype)
+    q, k, packed_value = packed.unbind(1)
+    value = torch.empty((83, 4, 112), device=DEV, dtype=dtype)[..., :96]
+    value.copy_(packed_value)
+    with torch.inference_mode():
+        expected = flash_attn_varlen_func(q.contiguous(), k.contiguous(), value.contiguous(),
+                                        cu, cu, 50, 50, causal=True)
+        actual = flash_attn_varlen_func(q, k, value, cu, cu, 50, 50, causal=True)
+        assert torch.equal(actual, expected)
+        unaligned = torch.empty(1 + value.numel(), device=DEV, dtype=dtype)[1:].view(value.shape)
+        unaligned.copy_(value)
+        assert torch.equal(
+            flash_attn_varlen_func(q, k, unaligned, cu, cu, 50, 50, causal=True), expected)
+
+
 def test_qkv_kv_packed():
     torch.manual_seed(8)
     B, S, H, D = 2, 64, 4, 64

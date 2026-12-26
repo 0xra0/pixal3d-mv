@@ -63,14 +63,16 @@ void fa_forward_k(FwdParams p)
     const int hg=blockIdx.y;
     const int h0=hg*G, kvh=h0/p.gqa;
 
-    int SQ,SK; long long qrow0,krow0,orow0;
+    int SQ,SK; long long qrow0,krow0,vrow0,orow0;
     if(p.cu_q){ int qs=p.cu_q[z], ks=p.cu_k[z]; SQ=p.cu_q[z+1]-qs; SK=p.cu_k[z+1]-ks;
         // seqused_*: последовательность в буфере длиннее, чем реально используется (FA-3).
         // Одно скалярное чтение на воркгруп, вне всех циклов.
         if(p.seqused_q){ int u=p.seqused_q[z]; if(u<SQ) SQ=u; }
         if(p.seqused_k){ int u=p.seqused_k[z]; if(u<SK) SK=u; }
-        qrow0=(long long)qs*p.sQ.s; krow0=(long long)ks*p.sK.s; orow0=(long long)qs*p.sO.s; }
-    else { SQ=p.SQ; SK=p.SK; qrow0=(long long)z*p.sQ.b; krow0=(long long)z*p.sK.b; orow0=(long long)z*p.sO.b; }
+        qrow0=(long long)qs*p.sQ.s; krow0=(long long)ks*p.sK.s;
+        vrow0=(long long)ks*p.sV.s; orow0=(long long)qs*p.sO.s; }
+    else { SQ=p.SQ; SK=p.SK; qrow0=(long long)z*p.sQ.b; krow0=(long long)z*p.sK.b;
+        vrow0=(long long)z*p.sV.b; orow0=(long long)z*p.sO.b; }
     const int qb=blockIdx.x*BR;
     if(qb>=SQ) return;
     const int delta=SK-SQ;
@@ -172,8 +174,8 @@ void fa_forward_k(FwdParams p)
         #pragma unroll
         for(int it=0; it<NV; it++){ int e=t+it*256; if(e<BCH*(HD/8)){
             int dg=e%(HD/8), kh=e/(HD/8); int s0=kb+2*kh,s1=s0+1; int d0=dg*8; _Float16 a[8],b[8];
-            load8((const T*)p.V+krow0+(long long)kvh*p.sV.h+(long long)s0*p.sV.s+d0, s0<SK, scv, a);
-            load8((const T*)p.V+krow0+(long long)kvh*p.sV.h+(long long)s1*p.sV.s+d0, s1<SK, scv, b);
+            load8((const T*)p.V+vrow0+(long long)kvh*p.sV.h+(long long)s0*p.sV.s+d0, s0<SK, scv, a);
+            load8((const T*)p.V+vrow0+(long long)kvh*p.sV.h+(long long)s1*p.sV.s+d0, s1<SK, scv, b);
             #pragma unroll
             for(int m=0;m<8;m++) VSA(kh,d0+m)=half2_t{a[m],b[m]}; } }
         __syncthreads();
@@ -321,12 +323,14 @@ void fa_forward_fp32_k(FwdParams p)
     constexpr int QPT=BR/16, KPT=BC/16, DPT=HD/16;
     const int t=threadIdx.x, tx=t&15, ty=t>>4;
     const int z=blockIdx.z, h=blockIdx.y, kvh=h/p.gqa;
-    int SQ,SK; long long qrow0,krow0,orow0;
+    int SQ,SK; long long qrow0,krow0,vrow0,orow0;
     if(p.cu_q){ int qs=p.cu_q[z], ks=p.cu_k[z]; SQ=p.cu_q[z+1]-qs; SK=p.cu_k[z+1]-ks;
         if(p.seqused_q){ int u=p.seqused_q[z]; if(u<SQ) SQ=u; }
         if(p.seqused_k){ int u=p.seqused_k[z]; if(u<SK) SK=u; }
-        qrow0=(long long)qs*p.sQ.s; krow0=(long long)ks*p.sK.s; orow0=(long long)qs*p.sO.s; }
-    else { SQ=p.SQ; SK=p.SK; qrow0=(long long)z*p.sQ.b; krow0=(long long)z*p.sK.b; orow0=(long long)z*p.sO.b; }
+        qrow0=(long long)qs*p.sQ.s; krow0=(long long)ks*p.sK.s;
+        vrow0=(long long)ks*p.sV.s; orow0=(long long)qs*p.sO.s; }
+    else { SQ=p.SQ; SK=p.SK; qrow0=(long long)z*p.sQ.b; krow0=(long long)z*p.sK.b;
+        vrow0=(long long)z*p.sV.b; orow0=(long long)z*p.sO.b; }
     const int qb=blockIdx.x*BR; if(qb>=SQ) return;
     const int delta=SK-SQ; const float scale2=p.scale*1.442695041f;
     __shared__ float Qs[BR*HD], Ks[BC*HD], Vs[BC*HD]; __shared__ float Ps[BC*BR];
@@ -341,7 +345,7 @@ void fa_forward_fp32_k(FwdParams p)
         const bool diag=CAUSAL&&((kb+BC-1)>=qb+delta);
         __syncthreads();
         const float* Kg=(const float*)p.K+krow0+(long long)kvh*p.sK.h;
-        const float* Vg=(const float*)p.V+krow0+(long long)kvh*p.sV.h;
+        const float* Vg=(const float*)p.V+vrow0+(long long)kvh*p.sV.h;
         for(int e=t;e<BC*HD;e+=256){ int kc=e/HD,d=e%HD; int sk=kb+kc;
             Ks[kc*HD+d]=(sk<SK)?Kg[(long long)sk*p.sK.s+d]:0.0f; Vs[kc*HD+d]=(sk<SK)?Vg[(long long)sk*p.sV.s+d]:0.0f; }
         __syncthreads();
