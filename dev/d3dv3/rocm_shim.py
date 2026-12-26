@@ -43,19 +43,19 @@ def _boundary_loops(boundary_edges):
 def _triangulate_loop_earclip(loop, verts2d):
     """Ear-clip a simple polygon; ``loop`` holds global ids, ``verts2d`` the
     projected 2D coords of the loop vertices in the same order ([n, 2])."""
-    pos = {g: k for k, g in enumerate(loop)}
     idx = list(range(len(loop)))  # local positions into loop/verts2d
     n = len(idx)
     if n < 3:
         return []
-    # ensure CCW in 2D
+    # Reflect the projection if needed so the original winding stays intact.
     area2 = 0.0
     for i in range(n):
         x1, y1 = verts2d[idx[i]]
         x2, y2 = verts2d[idx[(i + 1) % n]]
         area2 += x1 * y2 - x2 * y1
     if area2 < 0:
-        idx.reverse()
+        verts2d = verts2d.copy()
+        verts2d[:, 1] *= -1
     tris = []
     guard = 0
     while len(idx) > 3 and guard < 10000:
@@ -89,16 +89,15 @@ def _triangulate_loop_earclip(loop, verts2d):
             break  # degenerate loop; bail out with a fan
     if len(idx) >= 3:
         for k in range(1, len(idx) - 1):
-            tris.append((idx[0], idx[k], idx[k + 1]))
+            tris.append((loop[idx[0]], loop[idx[k]], loop[idx[k + 1]]))
     return tris
 
 
-def fill_hole_cuda1(vertices, faces, boundary_edges, unique_edges):
+def fill_hole_cuda1(vertices, faces, boundary_edges, unique_edges, *, max_edge_length=None):
     """Triangulate the boundary loops of the mesh given its boundary half-edges.
 
     Matches the CUDA extension's contract: returns [M, 3] int32 new faces on CPU.
     """
-    device = vertices.device
     v = vertices.detach().cpu().double().numpy()
     be = boundary_edges.detach().cpu().int().numpy()
     loops = _boundary_loops(be)
@@ -111,8 +110,13 @@ def fill_hole_cuda1(vertices, faces, boundary_edges, unique_edges):
         _, _, vh = __import__("numpy").linalg.svd(q, full_matrices=False)
         basis = vh[:2]                                   # two in-plane axes
         verts2d = q @ basis.T
-        for tri in _triangulate_loop_earclip(loop, verts2d):
-            out.append(tri)
+        triangles = _triangulate_loop_earclip(loop, verts2d)
+        if max_edge_length is not None and triangles:
+            corners = v[triangles, :]
+            edges = corners - corners[:, [1, 2, 0], :]
+            if (edges**2).sum(axis=2).max() > max_edge_length**2:
+                continue
+        out.extend(triangles)
     if not out:
         return torch.zeros(0, 3, dtype=torch.int32, device="cpu")
     return torch.tensor(out, dtype=torch.int32, device="cpu")

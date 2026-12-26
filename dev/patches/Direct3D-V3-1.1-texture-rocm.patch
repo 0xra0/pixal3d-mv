@@ -1,0 +1,86 @@
+diff --git a/direct3d/texture/bake.py b/direct3d/texture/bake.py
+index ecea3c4..78b1d83 100644
+--- a/direct3d/texture/bake.py
++++ b/direct3d/texture/bake.py
+@@ -98,16 +98,27 @@ def unwrap(xyz, faces, size):
+ 
+ 
+ def rasterize(atlas, size, device):
+-    import nvdiffrast.torch as dr
++    use_hip_raster = (
++        torch.version.hip and torch.cuda.get_device_properties(device).gcnArchName.split(":")[0] == "gfx1030"
++    )
++    if use_hip_raster:
++        from torch_rdna2 import raster as dr
++
++        context = None
++    else:
++        import nvdiffrast.torch as dr
+ 
+-    context = dr.RasterizeCudaContext(device=device)
++        context = dr.RasterizeCudaContext(device=device)
+     uv = torch.as_tensor(atlas.uv, dtype=torch.float32, device=device)
+     faces = torch.as_tensor(atlas.faces, dtype=torch.int32, device=device).contiguous()
+     # Row 0 is the PNG top. Trimesh uses bottom-left UVs and handles the glTF V flip.
+     u, v = uv.unbind(1)
+     padded = (size + 7) // 8 * 8
+     scale = 2 * size / padded
+-    clip = torch.stack((scale * u - 1, scale * (1 - v) - 1, torch.zeros_like(u), torch.ones_like(v)), 1)
++    clip_y = scale * (1 - v) - 1
++    if use_hip_raster:
++        clip_y = -clip_y  # torch-rdna2 rasterizes with a top-left framebuffer origin.
++    clip = torch.stack((scale * u - 1, clip_y, torch.zeros_like(u), torch.ones_like(v)), 1)
+ 
+     def draw(triangles):
+         return dr.rasterize(context, clip[None], triangles, (padded, padded), grad_db=False)[0][0, :size, :size]
+diff --git a/third_party/texture_voxelization/setup.py b/third_party/texture_voxelization/setup.py
+index 94356d4..64cbcdb 100644
+--- a/third_party/texture_voxelization/setup.py
++++ b/third_party/texture_voxelization/setup.py
+@@ -1,13 +1,25 @@
++import os
++from pathlib import Path
++
++import torch
+ from setuptools import setup
+ from torch.utils.cpp_extension import BuildExtension, CUDAExtension
+ 
++device_flags = ["-O3", "--fmad=false"]
++if torch.version.hip:
++    device_flags = ["-O3", "-ffp-contract=off", f"-I{Path(torch.__file__).parent / 'include'}"]
++    # PyTorch's ROCm headers may still require hipBLASLt headers from its build SDK.
++    sdk_include = Path(os.environ.get("D3DV3_ROCM_SDK_INCLUDE", "/opt/rocm-7.2.0/include"))
++    if sdk_include.is_dir():
++        device_flags.append(f"-I{sdk_include}")
++
+ setup(
+     name="direct3d_texture_voxelization",
+     ext_modules=[
+         CUDAExtension(
+             "direct3d_texture_voxelization",
+             ["src/surface_cover.cu"],
+-            extra_compile_args={"nvcc": ["-O3", "--fmad=false"]},
++            extra_compile_args={"nvcc": device_flags},
+         ),
+     ],
+     cmdclass={"build_ext": BuildExtension},
+diff --git a/third_party/texture_voxelization/src/surface_cover.cu b/third_party/texture_voxelization/src/surface_cover.cu
+index 08919cc..ee9adc9 100644
+--- a/third_party/texture_voxelization/src/surface_cover.cu
++++ b/third_party/texture_voxelization/src/surface_cover.cu
+@@ -83,8 +83,13 @@ torch::Tensor cover(torch::Tensor tri, int r, torch::Tensor offsets, int64_t tot
+     auto out=torch::empty({emit?total:tri.size(0)},tri.options().dtype(torch::kInt64));
+     if(tri.size(0)) {
+         auto stream=at::cuda::getCurrentCUDAStream();
+-        if(emit) raster<true><<<tri.size(0),64,0,stream>>>(tri.data_ptr<float>(),r,nullptr,offsets.data_ptr<int64_t>(),out.data_ptr<int64_t>());
+-        else raster<false><<<tri.size(0),64,0,stream>>>(tri.data_ptr<float>(),r,out.data_ptr<int64_t>(),nullptr,nullptr);
++        if (emit) {
++            raster<true><<<tri.size(0), 64, 0, stream>>>(
++                tri.data_ptr<float>(), r, nullptr, offsets.data_ptr<int64_t>(), out.data_ptr<int64_t>());
++        } else {
++            raster<false><<<tri.size(0), 64, 0, stream>>>(
++                tri.data_ptr<float>(), r, out.data_ptr<int64_t>(), nullptr, nullptr);
++        }
+         C10_CUDA_KERNEL_LAUNCH_CHECK();
+     }
+     return out;

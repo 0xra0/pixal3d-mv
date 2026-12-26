@@ -7,9 +7,9 @@
     ],
     "bitcode_flags": [],
     "so_path": "python/torch_rdna2/_lib/librdna2_kernels.so",
-    "so_sha256": "06062654c140f39991b82003c7c19846c3323aca66f2620d0d5c833827c3069c",
-    "so_bytes": 52740008,
-    "total_kernel_code_objects": 3258,
+    "so_sha256": "210a7a68492c7b3695fc87fcadbc33baf7b63ba71e306ffb420263139d3e723d",
+    "so_bytes": 53695960,
+    "total_kernel_code_objects": 3369,
     "dt_needed": [
       "libamdhip64.so.7",
       "libstdc++.so.6",
@@ -17,7 +17,7 @@
       "libgcc_s.so.1",
       "libc.so.6"
     ],
-    "link_seconds": 0.11,
+    "link_seconds": 0.12,
     "tus": [
       {
         "kernel_code_objects": 639,
@@ -36,8 +36,8 @@
         "obj": "build/obj/applio_rdna2_applio_full.o",
         "log": "build/logs/applio_rdna2_applio_full.log",
         "returncode": 0,
-        "seconds": 69.1,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 324,
@@ -56,8 +56,8 @@
         "obj": "build/obj/causal_conv3d_v04.o",
         "log": "build/logs/causal_conv3d_v04.log",
         "returncode": 0,
-        "seconds": 173.18,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 33,
@@ -76,8 +76,8 @@
         "obj": "build/obj/causal_vae_aux_v04.o",
         "log": "build/logs/causal_vae_aux_v04.log",
         "returncode": 0,
-        "seconds": 5.37,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 216,
@@ -96,8 +96,8 @@
         "obj": "build/obj/convrot_k16k.o",
         "log": "build/logs/convrot_k16k.log",
         "returncode": 0,
-        "seconds": 18.39,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 162,
@@ -116,7 +116,7 @@
         "obj": "build/obj/diffusion_rdna2_attention_v3.o",
         "log": "build/logs/diffusion_rdna2_attention_v3.log",
         "returncode": 0,
-        "seconds": 55.55,
+        "seconds": 50.71,
         "cached": false
       },
       {
@@ -136,7 +136,7 @@
         "obj": "build/obj/diffusion_rdna2_attention_v4.o",
         "log": "build/logs/diffusion_rdna2_attention_v4.log",
         "returncode": 0,
-        "seconds": 30.82,
+        "seconds": 28.46,
         "cached": false
       },
       {
@@ -156,8 +156,8 @@
         "obj": "build/obj/diffusion_rdna2_diffusion.o",
         "log": "build/logs/diffusion_rdna2_diffusion.log",
         "returncode": 0,
-        "seconds": 133.8,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 54,
@@ -176,27 +176,27 @@
         "obj": "build/obj/diffusion_rdna2_idol_attention_v3.o",
         "log": "build/logs/diffusion_rdna2_idol_attention_v3.log",
         "returncode": 0,
-        "seconds": 17.22,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
-        "kernel_code_objects": 45,
-        "vgpr_spill_records": 45,
-        "sgpr_spill_records": 45,
-        "scratch_records": 45,
+        "kernel_code_objects": 141,
+        "vgpr_spill_records": 141,
+        "sgpr_spill_records": 141,
+        "scratch_records": 141,
         "vgpr_spill_count": 0,
         "sgpr_spill_count": 0,
         "scratch_gt0_count": 0,
         "warning_count": 0,
         "warnings_sample": [],
         "max_vgpr": 205,
-        "max_sgpr": 23,
+        "max_sgpr": 28,
         "max_lds": 20992,
         "tu": "gguf_w4a8_gemm.hip",
         "obj": "build/obj/gguf_w4a8_gemm.o",
         "log": "build/logs/gguf_w4a8_gemm.log",
         "returncode": 0,
-        "seconds": 14.17,
+        "seconds": 25.28,
         "cached": false
       },
       {
@@ -216,8 +216,8 @@
         "obj": "build/obj/head_norm_rope.o",
         "log": "build/logs/head_norm_rope.log",
         "returncode": 0,
-        "seconds": 22.97,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 15,
@@ -236,8 +236,8 @@
         "obj": "build/obj/norm_optim.o",
         "log": "build/logs/norm_optim.log",
         "returncode": 0,
-        "seconds": 4.38,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 0,
@@ -256,8 +256,8 @@
         "obj": "build/obj/runtime_info.o",
         "log": "build/logs/runtime_info.log",
         "returncode": 0,
-        "seconds": 3.68,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 33,
@@ -276,8 +276,8 @@
         "obj": "build/obj/sage_v35.o",
         "log": "build/logs/sage_v35.log",
         "returncode": 0,
-        "seconds": 23.14,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 12,
@@ -296,8 +296,8 @@
         "obj": "build/obj/sdpa_block_sparse_sage_v3.o",
         "log": "build/logs/sdpa_block_sparse_sage_v3.log",
         "returncode": 0,
-        "seconds": 6.29,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 186,
@@ -316,8 +316,8 @@
         "obj": "build/obj/sdpa_flash_bwd.o",
         "log": "build/logs/sdpa_flash_bwd.log",
         "returncode": 0,
-        "seconds": 40.8,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 180,
@@ -336,8 +336,8 @@
         "obj": "build/obj/sdpa_flash_v02_d128.o",
         "log": "build/logs/sdpa_flash_v02_d128.log",
         "returncode": 0,
-        "seconds": 214.26,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 252,
@@ -356,8 +356,28 @@
         "obj": "build/obj/sdpa_flash_v2.o",
         "log": "build/logs/sdpa_flash_v2.log",
         "returncode": 0,
-        "seconds": 53.61,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
+      },
+      {
+        "kernel_code_objects": 15,
+        "vgpr_spill_records": 15,
+        "sgpr_spill_records": 15,
+        "scratch_records": 15,
+        "vgpr_spill_count": 0,
+        "sgpr_spill_count": 0,
+        "scratch_gt0_count": 0,
+        "warning_count": 0,
+        "warnings_sample": [],
+        "max_vgpr": 160,
+        "max_sgpr": 46,
+        "max_lds": 40960,
+        "tu": "sdpa_ideogram_d256.hip",
+        "obj": "build/obj/sdpa_ideogram_d256.o",
+        "log": "build/logs/sdpa_ideogram_d256.log",
+        "returncode": 0,
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 3,
@@ -376,8 +396,8 @@
         "obj": "build/obj/sdpa_sequence_v03.o",
         "log": "build/logs/sdpa_sequence_v03.log",
         "returncode": 0,
-        "seconds": 4.09,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 60,
@@ -396,8 +416,8 @@
         "obj": "build/obj/seplab_rdna2_seplab.o",
         "log": "build/logs/seplab_rdna2_seplab.log",
         "returncode": 0,
-        "seconds": 7.55,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       },
       {
         "kernel_code_objects": 36,
@@ -416,14 +436,14 @@
         "obj": "build/obj/sparge_brick_v03.o",
         "log": "build/logs/sparge_brick_v03.log",
         "returncode": 0,
-        "seconds": 8.98,
-        "cached": false
+        "seconds": 0.0,
+        "cached": true
       }
     ]
   },
   "cpp_abi3": {
     "so_path": "python/torch_rdna2/_C.abi3.so",
-    "so_sha256": "74471ca1942b3ba989f6775a9d5c5936057d9e1a519fb58c858ec4cf3eae5f01",
+    "so_sha256": "a7e489e2aa82bee86cdd5360032622bd27f145afd4ee7194e4f5aac7f7c5b403",
     "dt_needed": [
       "librdna2_kernels.so",
       "libstdc++.so.6",
@@ -432,6 +452,6 @@
       "libc.so.6"
     ],
     "built_with_torch_headers": "2.12.0",
-    "seconds": 6.76
+    "seconds": 6.28
   }
 }

@@ -174,12 +174,14 @@ __launch_bounds__(VOX_THREADS_PER_BLOCK)
 __global__ void voxel_sat_kernel(
     const float* __restrict__ verts, const int* __restrict__ faces,
     const VoxWork* __restrict__ work, const int* __restrict__ work_count,
-    int dim, unsigned long long* __restrict__ bitset
+    int dim, int max_work, unsigned long long* __restrict__ bitset
 ) {
     const int warp = threadIdx.x >> 5;
     const int lane = threadIdx.x & 31;
     const int item = blockIdx.x * VOX_WARPS_PER_BLOCK + warp;
-    if (item >= *work_count) return;
+    const int count_work = *work_count;
+    // A short queue is used to size the retry. Never consume a partial queue.
+    if (count_work > max_work || item >= count_work) return;
     const VoxWork w = work[item];
     const int sx = w.hi[0] - w.lo[0] + 1;
     const int sy = w.hi[1] - w.lo[1] + 1;
@@ -293,7 +295,7 @@ int rdna2_voxel_sat_launch(
     if (!verts || !faces || !work || !work_count || !bitset || dim < 2 || max_work < 1) return -1;
     const int blocks = (max_work + VOX_WARPS_PER_BLOCK - 1) / VOX_WARPS_PER_BLOCK;
     hipLaunchKernelGGL(voxel_sat_kernel, dim3(blocks), dim3(VOX_THREADS_PER_BLOCK), 0, stream,
-                       verts, faces, work, work_count, dim, bitset);
+                       verts, faces, work, work_count, dim, max_work, bitset);
     return static_cast<int>(hipGetLastError());
 }
 
@@ -329,7 +331,7 @@ int rdna2_bitset_to_dense_launch(
 }
 
 int rdna2_voxelize_version() {
-    return 1;
+    return 2;
 }
 
 int rdna2_voxelize_wave_size() {

@@ -52,6 +52,7 @@ HIP_TUS = [
     "causal_conv3d_v04.hip",
     "causal_vae_aux_v04.hip",
     "gguf_w4a8_gemm.hip",
+    "sdpa_ideogram_d256.hip",
     "sage_v35.hip",
     "sparge_brick_v03.hip",
     "sdpa_sequence_v03.hip",

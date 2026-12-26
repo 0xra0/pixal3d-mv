@@ -3,6 +3,7 @@
 // ROCm сохраняет CUDA dispatch-key для HIP-тензоров — это штатная карта torch, не хак.
 #include <torch/extension.h>
 #include <cmath>
+#include <cstdint>
 #include "fa_iface.h"
 
 // текущий torch-HIP-стрим берём из хипифаемой TU (stream.cu): в этом host .cpp (MSVC) нельзя
@@ -125,23 +126,33 @@ static torch::Tensor fwd_varlen(
     TORCH_CHECK(q.is_cuda() && k.is_cuda() && v.is_cuda(), "нужны GPU-тензоры");
     TORCH_CHECK(q.dim()==3 && k.dim()==3 && v.dim()==3, "varlen ждёт [total, H, D]");
     const int Hq=q.size(1), D=q.size(2), Hk=k.size(1);
-    TORCH_CHECK(Hq%Hk==0, "Hq должно делиться на Hk (GQA)");
+    TORCH_CHECK(Hk > 0 && Hq%Hk==0, "Hq должно делиться на Hk (GQA)");
+    TORCH_CHECK(q.device() == k.device() && q.device() == v.device()
+                && q.scalar_type() == k.scalar_type() && q.scalar_type() == v.scalar_type()
+                && k.sizes() == v.sizes() && k.size(2) == D,
+                "varlen Q/K/V require matching devices, dtypes and head dimensions");
+    const auto aligned_rows = [](const torch::Tensor& tensor) {
+        return tensor.stride(2) == 1 && tensor.stride(0) % 8 == 0 && tensor.stride(1) % 8 == 0
+            && reinterpret_cast<uintptr_t>(tensor.data_ptr()) % (8 * tensor.element_size()) == 0;
+    };
+    TORCH_CHECK(aligned_rows(q) && aligned_rows(k) && aligned_rows(v),
+                "varlen Q/K/V require unit inner stride and vector-aligned rows");
     const int dt = dt_of(q);
     const int batch = (int)cu_q.numel() - 1;
 
     // При seqused_q ядро не пишет строки за пределами используемой длины — из empty_like они
     // ушли бы наружу неинициализированным мусором (в замере это были NaN). Обнуляем ТОЛЬКО
     // в этом случае: на обычном varlen-пути лишнего memset нет.
-    auto out = seqused_q.has_value() ? torch::zeros_like(q) : torch::empty_like(q);
+    auto out = seqused_q.has_value() ? torch::zeros(q.sizes(), q.options())
+                                     : torch::empty(q.sizes(), q.options());
     const float* al = alibi.has_value() ? alibi->data_ptr<float>() : nullptr;
 
     FwdParams p{};
     p.Q=q.data_ptr(); p.K=k.data_ptr(); p.V=v.data_ptr(); p.O=out.data_ptr(); p.LSE=nullptr;
-    // (total,H,D): шаг по токену = H*D, по голове = D
-    p.sQ=Strides{0, (long long)D, (long long)Hq*D};
-    p.sK=Strides{0, (long long)D, (long long)Hk*D};
-    p.sV=p.sK;
-    p.sO=p.sQ;
+    const auto strides = [](const torch::Tensor& tensor) {
+        return Strides{0, tensor.stride(1), tensor.stride(0)};
+    };
+    p.sQ=strides(q); p.sK=strides(k); p.sV=strides(v); p.sO=strides(out);
     p.SQ=(int)max_sq; p.SK=(int)max_sk; p.HD=D; p.NH=Hq; p.gqa=Hq/Hk;
     p.scale=(float)scale; p.softcap=(float)softcap;
         p.win_left=(int)win_left; p.win_right=(int)win_right;
@@ -248,6 +259,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m){
           py::arg("lse"), py::arg("scale"), py::arg("causal"),
           py::arg("win_left"), py::arg("win_right"),
           py::arg("softcap"), py::arg("alibi"), py::arg("dropout_p"), py::arg("seed"));
+    m.attr("supports_varlen_strides") = true;
     m.def("fwd_varlen", &fwd_varlen, "FlashAttention forward, varlen через cu_seqlens",
           py::arg("q"), py::arg("k"), py::arg("v"), py::arg("cu_q"), py::arg("cu_k"),
           py::arg("max_sq"), py::arg("max_sk"), py::arg("scale"), py::arg("causal"),

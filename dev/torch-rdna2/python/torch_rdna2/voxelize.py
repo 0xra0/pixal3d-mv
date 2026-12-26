@@ -61,8 +61,8 @@ def _library() -> Any:
     lib.rdna2_voxelize_version.restype = ctypes.c_int
     lib.rdna2_voxelize_wave_size.argtypes = []
     lib.rdna2_voxelize_wave_size.restype = ctypes.c_int
-    if lib.rdna2_voxelize_version() != 1:
-        raise HipVoxelizeError("unexpected librdna2_voxelize.so ABI version")
+    if lib.rdna2_voxelize_version() != 2:
+        raise HipVoxelizeError("rebuild librdna2_voxelize.so with scripts/build_voxelizer.py")
     _STATUS["library"] = str(path)
     _STATUS["wavefront_size"] = lib.rdna2_voxelize_wave_size()
     _LIB = lib
@@ -117,7 +117,7 @@ def _check(verts: torch.Tensor, error: torch.Tensor, work_count: torch.Tensor) -
     torch.cuda.synchronize(verts.device)
     _STATUS["host_syncs"] += 1
     if int(error[0].item()):
-        raise HipVoxelizeError("work-item overflow: reduce work_factor or use a smaller mesh")
+        raise HipVoxelizeError("work-item overflow: increase work_factor or use a smaller mesh")
     return int(work_count[0].item())
 
 
@@ -177,24 +177,39 @@ def voxelize_patches(vertices: torch.Tensor, faces: torch.Tensor, dim: int, patc
                      num_triangles: int | None = None, *, work_factor: int = 16) -> torch.Tensor:
     """Return patch coords [N, 4] with the leading zero column used by D3D-V3.
 
-    Occupancy stays in bitsets; only the small grid^3 patch mask is expanded,
-    so no dim^3 dense bool grid is ever materialized.
+    Start with one work item per face. When large AABBs need tiling,
+    allocate the exact queue size, up to the caller's work factor.
     """
     if dim % patch_size:
         raise ValueError("patch_size must divide dim for Direct3D-V3 patches")
+    if work_factor < 1:
+        raise ValueError("work_factor must be at least 1")
     grid = int(dim) // int(patch_size)
     verts, tris, ntri, words, bitset, work, max_work, wc, err = _prepare(
-        vertices, faces, dim, num_triangles, work_factor)
+        vertices, faces, dim, num_triangles, 1)
     patch_words = (grid ** 3 + 63) // 64
     patch_bits = torch.zeros(patch_words, dtype=torch.int64, device=verts.device)
     patch_dense = torch.zeros(grid ** 3, dtype=torch.bool, device=verts.device)
     stream = ctypes.c_void_p(torch.cuda.current_stream(verts.device).cuda_stream)
     lib = _library()
-    rc = lib.rdna2_voxelize_launch(
-        verts.data_ptr(), tris.data_ptr(), ntri, int(dim), work.data_ptr(), max_work,
-        wc.data_ptr(), err.data_ptr(), bitset.data_ptr(), stream)
-    if rc != 0:
-        raise HipVoxelizeError(f"voxelize launch failed with HIP error {rc}")
+    def launch(queue, capacity):
+        rc = lib.rdna2_voxelize_launch(
+            verts.data_ptr(), tris.data_ptr(), ntri, int(dim), queue.data_ptr(), capacity,
+            wc.data_ptr(), err.data_ptr(), bitset.data_ptr(), stream)
+        if rc != 0:
+            raise HipVoxelizeError(f"voxelize launch failed with HIP error {rc}")
+
+    launch(work, max_work)
+    used = int(wc.item())
+    _STATUS["host_syncs"] += 1
+    if used > max_work:
+        if used > ntri * int(work_factor) + 1024:
+            raise HipVoxelizeError("work-item overflow: increase work_factor or use a smaller mesh")
+        del work
+        work = torch.empty((used, 7), dtype=torch.int32, device=verts.device)
+        wc.zero_()
+        err.zero_()
+        launch(work, used)
     rc = lib.rdna2_voxel_patch_launch(
         bitset.data_ptr(), int(dim), int(patch_size), patch_bits.data_ptr(),
         patch_words, min(4096, max(256, (words + 255) // 256)), stream)
@@ -205,7 +220,6 @@ def voxelize_patches(vertices: torch.Tensor, faces: torch.Tensor, dim: int, patc
         (patch_words + 255) // 256, stream)
     if rc != 0:
         raise HipVoxelizeError(f"patch expansion failed with HIP error {rc}")
-    used = _check(verts, err, wc)
     coords = patch_dense.view(grid, grid, grid).nonzero()
     result = torch.cat((torch.zeros_like(coords[:, :1]), coords), dim=1)
     _record(verts, dim, ntri, used)
