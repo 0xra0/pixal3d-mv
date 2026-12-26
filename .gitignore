@@ -147,3 +147,7 @@ dev/motion2mixamo/
 
 # Generated GLB over GitHub's 100 MiB single-file limit
 /output/WTiVo/lamp_watertight.glb
+
+# bulky generated outputs: kept as split zarc archives in output/zar_parts/
+*.zar
+output/Multiview/
